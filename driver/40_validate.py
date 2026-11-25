@@ -153,6 +153,48 @@ def main() -> int:
     except Exception as e:
         check(f"dashboard exists: {C.DASHBOARD_NAME}", False, repr(e)[:80])
 
+    print("== Compute governance (optional; run driver/60_compute_governance.py) ==")
+    try:
+        pols = {p.name: p.policy_id for p in w.cluster_policies.list()}
+    except Exception as e:
+        pols = {}; print(f"  [INFO] cluster policies unreadable: {repr(e)[:80]}")
+    pid = pols.get(C.COMPUTE_POLICY_NAME)
+    if pid is None:
+        print("  [INFO] compute-governance module not deployed (optional) — skipping its checks.")
+    else:
+        check(f"compute policy exists: {C.COMPUTE_POLICY_NAME}", True, pid)
+        acl = w.api_client.do("GET", f"/api/2.0/permissions/cluster-policies/{pid}")
+        cp_runners = {x.get("group_name") for x in acl.get("access_control_list", [])
+                      if any(p.get("permission_level") == "CAN_USE" for p in x.get("all_permissions", []))}
+        check("compute policy CAN_USE for all role groups", set(C.ROLE_GROUPS) <= cp_runners)
+        # serverless usage/budget policy — Preview; informational (don't fail the suite)
+        try:
+            lst = a.api_client.do("GET", f"/api/2.1/accounts/{acc}/budget-policies") or {}
+            names = {p.get("policy_name") for p in (lst.get("policies") or [])}
+            present = C.SERVERLESS_USAGE_POLICY in names
+            print(f"  [{'PASS' if present else 'INFO'}] serverless usage policy present: "
+                  f"{C.SERVERLESS_USAGE_POLICY}" + ("" if present else "  (Preview — may be off; not counted)"))
+        except Exception as e:
+            print(f"  [INFO] serverless usage policy check skipped: {repr(e)[:80]}")
+        # serverless access control — GA
+        try:
+            svc = getattr(w, "serverless_compute_service", None)
+            if svc is None:
+                print("  [INFO] serverless access control: SDK service unavailable; verify CAN_USE in UI.")
+            else:
+                any_ok = False
+                for c_ in svc.list():
+                    cid = getattr(c_, "serverless_compute_id", None) or getattr(c_, "id", None)
+                    if not cid:
+                        continue
+                    sacl = w.api_client.do("GET", f"/api/2.0/permissions/serverless-compute/{cid}")
+                    runners = {x.get("group_name") for x in sacl.get("access_control_list", [])
+                               if any(p.get("permission_level") == "CAN_USE" for p in x.get("all_permissions", []))}
+                    any_ok = any_ok or set(C.ROLE_GROUPS) <= runners
+                check("serverless compute CAN_USE for role groups", any_ok)
+        except Exception as e:
+            print(f"  [INFO] serverless access control check skipped: {repr(e)[:80]}")
+
     npass = sum(1 for ok, *_ in results if ok)
     print(f"\nMETADATA CHECKS: {npass}/{len(results)} passed.")
 

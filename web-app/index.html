@@ -412,6 +412,7 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
         <div style="margin-top:20px;display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:rgba(255,255,255,.8)">
           <span>🔑 Assume a role → active access context</span>
           <span>🔎 Tag-driven ABAC → FR + BE rows</span>
+          <span>🧭 Same tags → compute cost attribution (optional module)</span>
         </div>
         <p style="margin-top:22px;font-family:'Plus Jakarta Sans';font-weight:600;font-size:18px;color:rgba(255,255,255,.9)">Grant once · enforced everywhere · provable in SQL.</p>
       </div>
@@ -442,7 +443,7 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
   </div></div>
 
 <script>
-  var runsteps =['scripts/setup_profiles.sh — workspace + account OAuth','driver/00_preflight.py — read-only checks','driver/10_identity_setup.py — groups + ASSUME + entitlements','driver/20_governance.py — data + ABAC + ontology (metric views)','driver/30_genie_space.py — domain Genie spaces + metric views','driver/35_discover_domains.py — domains, shared asset, Pages','driver/50_dashboard.py — AI/BI dashboard on the metric views','driver/40_validate.py — metadata checks + runbook'];
+  var runsteps =['scripts/setup_profiles.sh — workspace + account OAuth','driver/00_preflight.py — read-only checks','driver/10_identity_setup.py — groups + ASSUME + entitlements','driver/20_governance.py — data + ABAC + ontology (metric views)','driver/30_genie_space.py — domain Genie spaces + metric views','driver/35_discover_domains.py — domains, shared asset, Pages','driver/50_dashboard.py — AI/BI dashboard on the metric views','driver/60_compute_governance.py — (optional) compute policy + serverless usage + access control','driver/40_validate.py — metadata checks + runbook'];
   document.getElementById('runsteps').innerHTML = runsteps.map(function(s,i){
     return '<li style="display:flex;gap:8px;font-family:\'JetBrains Mono\';font-size:12px;color:rgba(0,30,98,.75)"><span style="color:var(--magenta)">'+String(i+1).padStart(2,'0')+'</span><span>'+s+'</span></li>';
   }).join('');

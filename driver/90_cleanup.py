@@ -32,6 +32,24 @@ def main() -> int:
     except Exception as e:
         print("genie cleanup:", repr(e)[:120])
 
+    # 1b) Compute governance (optional module): delete the cluster policy + serverless usage
+    #     policy. The serverless-compute CAN_USE grants to the role groups fall away when the
+    #     role groups are deleted below; the built-in Default compute objects are left intact.
+    try:
+        for p in w.cluster_policies.list():
+            if p.name == C.COMPUTE_POLICY_NAME:
+                w.cluster_policies.delete(policy_id=p.policy_id); print(f"deleted compute policy: {p.name}")
+    except Exception as e:
+        print("compute policy cleanup:", repr(e)[:120])
+    try:
+        base = f"/api/2.1/accounts/{a.config.account_id}/budget-policies"
+        for p in ((a.api_client.do("GET", base) or {}).get("policies") or []):
+            if p.get("policy_name") == C.SERVERLESS_USAGE_POLICY:
+                a.api_client.do("DELETE", f"{base}/{p.get('policy_id')}")
+                print(f"deleted serverless usage policy: {p.get('policy_name')}")
+    except Exception as e:
+        print("serverless usage policy cleanup:", repr(e)[:120])
+
     # 2) Discover Pages -> delete (they live in our domains; remove before the domains)
     try:
         my_res = {f"domains/{d.domain_id}" for d in w.domains.list_domains() if d.tag_key in C.DOMAIN_TAGS}

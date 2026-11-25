@@ -1,0 +1,12 @@
+{
+  "_comment": "Serverless usage (budget) policy — Public Preview. Auto-stamps custom tags onto serverless usage (notebooks/jobs/pipelines/apps) so spend shows up in system.billing.usage.custom_tags for attribution. Account-level: POST /api/2.1/accounts/{account_id}/budget-policies. Replace <workspace-id>.",
+  "policy": {
+    "policy_name": "Governance Demo Serverless Usage",
+    "custom_tags": [
+      { "key": "cost_center", "value": "governance-demo" },
+      { "key": "managed_by",  "value": "uc-governance-demo" }
+    ],
+    "binding_workspace_ids": ["<workspace-id>"]
+  },
+  "request_id": "<uuid>"
+}

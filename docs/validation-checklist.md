@@ -66,3 +66,10 @@ The denials in rows 3 and 6 are the proof that assuming a role **replaces** base
 a workspace/metastore admin running these as an assumed role still gets denied the other domain.
 If an admin runs them **without** assuming a role, they bypass the filter (expected) — which is why
 persona tests must always be run under an assumed role.
+
+## F. Compute & cost governance (optional) — `python driver/60_compute_governance.py`
+- [ ] Compute (cluster) policy exists and grants **CAN_USE** to the three role groups *(GA)*.
+- [ ] Clusters created under the policy are auto-tagged (`cost_center`, `managed_by`) and auto-terminate.
+- [ ] Serverless usage/budget policy present — serverless usage carries the same tags in `system.billing.usage.custom_tags` *(Public Preview; informational if the preview is off)*.
+- [ ] Serverless compute access control: role groups hold **CAN_USE** on Default Interactive/Automated Compute (All Users intact unless `DEMO_RESTRICT_SERVERLESS=1`) *(GA)*.
+- [ ] `driver/40_validate.py` shows the `== Compute governance ==` checks PASS (preview items print as informational).

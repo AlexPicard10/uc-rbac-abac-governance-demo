@@ -1,0 +1,7 @@
+{
+  "_comment": "Compute (cluster) policy — GA. Enforces fixed custom_tags (every cluster created under this policy is auto-tagged for cost attribution) plus cost/governance guardrails. Apply with driver/60_compute_governance.py, or: databricks cluster-policies create --json @cluster-policy.json. Extend with node_type_id / spark_version allowlists for your workspace.",
+  "custom_tags.cost_center": { "type": "fixed", "value": "governance-demo" },
+  "custom_tags.managed_by":  { "type": "fixed", "value": "uc-governance-demo" },
+  "autotermination_minutes": { "type": "range", "maxValue": 120, "defaultValue": 30 },
+  "data_security_mode":      { "type": "allowlist", "values": ["USER_ISOLATION", "SINGLE_USER"], "defaultValue": "USER_ISOLATION" }
+}

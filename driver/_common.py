@@ -107,6 +107,16 @@ ROLE_COUNTRY_ENTITLEMENTS = {
     "role_cross_domain": ["FR", "BE"],
 }
 
+# --- Compute & cost governance (driver/60_compute_governance.py) -------------
+# Complementary to the UC *data* governance above: restrict/limit serverless and
+# auto-tag compute for cost attribution. Brand-neutral names (identical in any
+# workspace); the only per-env values come from C.ROLE_GROUPS.
+COMPUTE_POLICY_NAME     = "Governance Demo Compute Policy"    # classic compute (GA)
+SERVERLESS_USAGE_POLICY = "Governance Demo Serverless Usage"  # serverless budget policy (Preview)
+# Custom tags ENFORCED on classic compute (cluster policy) AND stamped on serverless
+# usage (budget policy) -> surface in system.billing.usage.custom_tags for attribution.
+COMPUTE_TAGS = {"cost_center": "governance-demo", "managed_by": "uc-governance-demo"}
+
 
 def ws() -> WorkspaceClient:
     return WorkspaceClient(profile=WS_PROFILE)

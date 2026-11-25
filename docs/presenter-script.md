@@ -94,3 +94,11 @@ Drop the role (or a new tab as admin). Highlights of `sql/11_how_it_works.sql`:
 - *"Is the dashboard itself access-controlled per row?"* — **Yes.** It's published with **individual data permission** (run-as-viewer), so each viewer's own UC permissions run the queries: the cross-domain consumer sees **FR + BE**, not the full fleet. A single-domain role sees only its own domain (the other domain's tiles are empty — no grant on that metric view); the cross-domain role is the intended full-dashboard audience.
 - PK/FK relationships are **informational** (`RELY`): the ontology + optimizer use them; Unity Catalog does not enforce them.
 - This is a synthetic demo on serverless; it demonstrates the controls, it is not a formal security certification or a production configuration.
+
+---
+
+### Appendix · Compute & cost governance (optional, 30s)
+If compute/cost governance comes up, run `driver/60_compute_governance.py` beforehand and show:
+- **Automatic tagging** — a **compute (cluster) policy** fixes `custom_tags` on every classic cluster, and a **serverless usage policy** stamps the same tags on serverless usage; both roll up in `system.billing.usage.custom_tags` for chargeback. *(cluster policy GA; serverless usage policy Public Preview.)*
+- **Restricting serverless** — **serverless compute access control** scopes `CAN_USE` on the Default Interactive/Automated Compute to the role groups *(GA)* — the clean way to say "only these teams run serverless."
+- **One tag story, end to end** — the same governed tags classify **data** (ABAC), organize **Discover domains**, and attribute **compute cost**.

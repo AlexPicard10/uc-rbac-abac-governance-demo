@@ -2,8 +2,8 @@
 -- Unity Catalog RBAC + ABAC demo — 00 · Synthetic data (Domain 1 + Domain 2)
 -- ----------------------------------------------------------------------------
 -- Creates the demo catalog/schemas and two small, DETERMINISTIC synthetic
--- tables. All data is synthetic and bears no relation to any real
--- company's operations, customers, or employees.
+-- tables. All data is synthetic and bears no relation to any real company's
+-- operations, customers, or employees.
 --
 -- Run on the serverless / pro SQL warehouse (ABAC needs serverless or DBR 16.4+).
 -- Idempotent: safe to re-run (CREATE ... IF NOT EXISTS / CREATE OR REPLACE).

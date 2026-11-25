@@ -33,6 +33,7 @@ placeholder, so you can deploy it into your own workspace end-to-end.
 | **Rich table/column comments + synonyms** (self-documenting, Genie-readable) | [sql/00_generate_data.sql](sql/00_generate_data.sql), [sql/02_ontology_metrics.sql](sql/02_ontology_metrics.sql) |
 | **AI/BI dashboard** on the metric views; the *same* certified KPIs power **Genie One** | [driver/50_dashboard.py](driver/50_dashboard.py) |
 | Live persona walkthrough + "how it works" evidence | [sql/10_persona_queries.sql](sql/10_persona_queries.sql), [sql/11_how_it_works.sql](sql/11_how_it_works.sql) |
+| **Compute & cost governance (optional)** — cluster policy enforcing tags + guardrails, serverless access control, serverless usage (budget) policy for cost attribution | [driver/60_compute_governance.py](driver/60_compute_governance.py), [examples/compute-policies/](examples/compute-policies/) |
 
 ## Architecture
 
@@ -95,12 +96,34 @@ python driver/35_discover_domains.py
 # 5c. Dashboard: AI/BI dashboard on the certified metric views (create + publish)
 python driver/50_dashboard.py
 
+# 5d. (optional) Compute & cost governance: cluster policy (tags + guardrails),
+#     serverless usage policy (attribution), serverless access control
+python driver/60_compute_governance.py
+
 # 6. Validate (metadata proofs) + print the interactive runbook
 python driver/40_validate.py
 ```
 
 Run order matters: **identity (3) before governance (4)** — the ABAC policy and grants reference
 the role groups.
+
+## Compute & cost governance (optional)
+
+Beyond *data* governance, the same role groups can drive **compute & cost governance** via
+`python driver/60_compute_governance.py` — additive and safe to re-run:
+
+- **Compute (cluster) policy** *(GA)* — enforces fixed `custom_tags`, so every classic cluster is
+  **auto-tagged** for cost attribution, plus guardrails (auto-termination, UC-compliant access
+  modes); `CAN_USE` granted to the role groups.
+- **Serverless usage / budget policy** *(Public Preview)* — auto-stamps the same tags onto
+  **serverless** usage, surfacing spend in `system.billing.usage.custom_tags`. Skips cleanly if
+  the preview isn't enabled on your account.
+- **Serverless compute access control** *(GA)* — grants the role groups `CAN_USE` on the Default
+  Interactive/Automated Compute. Additive by default (All Users left intact); set
+  `DEMO_RESTRICT_SERVERLESS=1` to gate serverless to the role groups + you only.
+
+Readable definitions to apply by hand are in [examples/compute-policies/](examples/compute-policies/).
+This module is independent of the UC data governance above and can be skipped.
 
 ### Configuration (override as needed)
 
@@ -217,7 +240,9 @@ driver/30_genie_space.py       two domain Genie spaces (table + metric view) + C
 driver/35_discover_domains.py  UC Discover domains (parent + 2 subdomains), shared-asset tagging, + Pages
 driver/40_validate.py          automated metadata proofs + interactive runbook
 driver/50_dashboard.py         AI/BI dashboard on the certified metric views (create + publish)
+driver/60_compute_governance.py (optional) cluster policy + serverless usage policy + serverless access control
 driver/90_cleanup.py           remove only demo objects
+examples/compute-policies/     readable cluster-policy.json, serverless-usage-policy.json, access-control note
 scripts/setup_profiles.sh      one-time OAuth profile setup
 docs/                          presenter script, validation checklist, architecture
 web-app/                       self-contained static explainer slide deck (open web-app/index.html)
