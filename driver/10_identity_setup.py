@@ -5,7 +5,7 @@ role group), adds the presenter to the member groups (so roles are assumable),
 and grants the role groups workspace access + warehouse CAN USE.
 
 Run: python driver/10_identity_setup.py
-Env: DEMO_PRESENTER=user@acme.com  (default: the workspace profile's current user)
+Env: ALP_PRESENTER=user@acme.com  (default: the workspace profile's current user)
 """
 from __future__ import annotations
 import sys
@@ -56,7 +56,7 @@ def main() -> int:
 
     # 3) Add the presenter to the member groups (so they can assume the roles)
     import os
-    presenter = os.environ.get("DEMO_PRESENTER") or w.current_user.me().user_name
+    presenter = os.environ.get("ALP_PRESENTER") or w.current_user.me().user_name
     users = list(a.users.list(filter=f"userName eq '{presenter}'", attributes="id,userName"))
     if not users:
         print(f"WARNING: presenter {presenter} not found at account level — add members manually.")

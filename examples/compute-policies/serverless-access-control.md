@@ -12,7 +12,7 @@ with `DEMO_RESTRICT_SERVERLESS=1`, or do it by hand as below.
 
 ```python
 from databricks.sdk import WorkspaceClient
-w = WorkspaceClient(profile="uc-gov")
+w = WorkspaceClient(profile="alp-gov")
 for c in w.serverless_compute_service.list():
     print(c.name, c.serverless_compute_id, c.is_default)
 ```
@@ -25,9 +25,9 @@ for c in w.serverless_compute_service.list():
 ```json
 {
   "access_control_list": [
-    { "group_name": "role_generation",  "permission_level": "CAN_USE" },
-    { "group_name": "role_heating",     "permission_level": "CAN_USE" },
-    { "group_name": "role_cross_domain","permission_level": "CAN_USE" },
+    { "group_name": "alp_role_generation",  "permission_level": "CAN_USE" },
+    { "group_name": "alp_role_heating",     "permission_level": "CAN_USE" },
+    { "group_name": "alp_role_cross_domain","permission_level": "CAN_USE" },
     { "user_name": "you@example.com",   "permission_level": "CAN_MANAGE" }
   ]
 }

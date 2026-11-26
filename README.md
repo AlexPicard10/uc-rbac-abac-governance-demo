@@ -7,12 +7,9 @@ shows **Genie** respecting the exact same controls.
 > **Takeaway:** RBAC selects the *active access context*; ABAC applies *tag-driven row-level
 > protection* within that context. Grant once, enforced everywhere, provable in SQL.
 
-All data is **synthetic**. Nothing here is real operational, customer, or employee data —
-it models a generic energy company with two domains (renewable **generation** and district
-**heating**). Target cloud: **AWS** (`docs.databricks.com/aws/en`); built and verified on a
-serverless Databricks workspace. It is a **portable template** — every workspace-specific
-value (profiles, catalog, warehouse id) is an environment variable or a documented
-placeholder, so you can deploy it into your own workspace end-to-end.
+All data is **synthetic**. Nothing here is real operational, customer, or employee data.
+Target cloud: **AWS** (`docs.databricks.com/aws/en`). Built and verified on workspace
+`dbc-00000000-0000` (metastore region `eu-west-3`).
 
 ## What it shows
 
@@ -38,11 +35,11 @@ placeholder, so you can deploy it into your own workspace end-to-end.
 ## Architecture
 
 ```
-            generation_users ──ASSUME──▶ role_generation ──▶ SELECT generation only
- users ───▶ heating_users    ──ASSUME──▶ role_heating    ──▶ SELECT heating only
-            cross_domain_users──ASSUME─▶ role_cross_domain─▶ SELECT both  ──┐
+            alp_generation_users ──ASSUME──▶ alp_role_generation ──▶ SELECT generation only
+ users ───▶ alp_heating_users    ──ASSUME──▶ alp_role_heating    ──▶ SELECT heating only
+            alp_cross_domain_users──ASSUME─▶ alp_role_cross_domain─▶ SELECT both  ──┐
                                                                                         │
- governed tag  country  ── on country_code in BOTH tables                         │
+ governed tag  alp_country  ── on country_code in BOTH tables                         │
        │                                                                                ▼
        └─▶ ONE ABAC row-filter policy (catalog-scoped, tag-matched) ─▶ cross-domain role = FR rows only
                                                                         domain roles   = unrestricted
@@ -84,8 +81,8 @@ python driver/10_identity_setup.py
 #    (sql/02: sites dimension, column comments, PK/FK, certified metric views)  (SQL warehouse)
 python driver/20_governance.py
 #    …or deploy the bundle and run the job (first run only; see note in resources/):
-#    databricks bundle deploy -t dev --profile uc-gov
-#    databricks bundle run governance_setup -t dev --profile uc-gov
+#    databricks bundle deploy -t dev --profile alp-gov
+#    databricks bundle run alp_governance_setup -t dev --profile alp-gov
 
 # 5. Genie: two single-domain spaces (cross-domain scenario uses Genie One)
 python driver/30_genie_space.py
@@ -125,20 +122,6 @@ Beyond *data* governance, the same role groups can drive **compute & cost govern
 Readable definitions to apply by hand are in [examples/compute-policies/](examples/compute-policies/).
 This module is independent of the UC data governance above and can be skipped.
 
-### Configuration (override as needed)
-
-Every workspace-specific value is an environment variable with a sensible default — no code edits:
-
-| Variable | Default | What it is |
-|---|---|---|
-| `DEMO_WS_PROFILE` | `uc-gov` | Databricks CLI **workspace** (OAuth) profile |
-| `DEMO_ACCT_PROFILE` | `uc-gov-acct` | **Account-level** (OAuth) profile for group + ASSUME setup |
-| `DEMO_CATALOG` | `governance_demo` | Catalog the demo creates and uses |
-| `DEMO_WAREHOUSE_ID` | auto-detect | Pro/serverless SQL warehouse (first serverless found if unset) |
-
-The optional bundle path (`databricks.yml`) has its own `catalog` and `warehouse_id` variables —
-set `warehouse_id` to your warehouse id if you deploy via `databricks bundle`.
-
 ## Live demo & validation
 
 - Presenter script (~5 min): [docs/presenter-script.md](docs/presenter-script.md)
@@ -165,12 +148,12 @@ python driver/90_cleanup.py --yes     # removes ONLY demo objects; leaves the ca
 - **Unity Catalog grants** → what the *active identity* (the role) may read.
 - **ABAC policy** → a tag-matched row filter/column mask layered on top of grants; evaluated against
   the **active identity**. Our filter keys on `session_user()` (the role name). It deliberately does
-  **not** use `is_account_group_member('role_cross_domain')` — a role is not a member of itself,
+  **not** use `is_account_group_member('alp_role_cross_domain')` — a role is not a member of itself,
   so that would always be false. Two policies protect the tables: a **row filter** keyed on the
   assumed role via an **entitlement table** (`gov.role_country_entitlements`, one row per role; `ALL`
   = every country; domain roles → `ALL`, cross-domain → `FR`,`BE`) — add/remove a row to change
   access, no DDL — and a **column mask** (`site_name` → `REDACTED` for the cross-domain role). The
-  governed tag `country` now only **marks** the country column (binds one policy across both
+  governed tag `alp_country` now only **marks** the country column (binds one policy across both
   tables). ABAC **GRANT** policies dynamically grant privileges, but only on AI securables (models,
   MCP, agents, skills) — **not** tables; table `SELECT` stays a direct grant.
 - **Genie execution** → runs the generated SQL *as the asking user*, so the active role's grants and
@@ -227,7 +210,7 @@ python driver/90_cleanup.py --yes     # removes ONLY demo objects; leaves the ca
 
 ```
 databricks.yml                 DAB: deploys assets + governance job (var: catalog, warehouse_id)
-resources/governance.job.yml   SQL-warehouse job (workspace-level governance SQL)
+resources/alp_governance.job.yml   SQL-warehouse job (workspace-level governance SQL)
 sql/00_generate_data.sql       catalog/schemas + 2 facts + sites dimension + column comments
 sql/01_governed_tag_abac.sql   governed tag, column tags, grants, UDF, ABAC policy
 sql/02_ontology_metrics.sql    PK/FK (RELY), 2 certified metric views, metric-view grants

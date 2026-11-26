@@ -4,6 +4,7 @@ tokens needed), then prints the interactive per-role outcome runbook.
 Run: python driver/40_validate.py
 """
 from __future__ import annotations
+import json
 import sys
 import _common as C
 
@@ -61,16 +62,27 @@ def main() -> int:
     ok, rows = C.run_sql(w, f"SELECT column_name FROM {C.CATALOG}.information_schema.column_tags "
                             f"WHERE tag_name='{C.CONFIDENTIAL_TAG}'", wid)
     check("confidential tag on site_name", ok and any(r[0] == 'site_name' for r in rows))
+    # catalog ownership hardening: owner must NOT be the `_workspace_admins_*` system group
+    # (which would make every workspace admin see the catalog). driver/20 reassigns it.
+    ok, rows = C.run_sql(w, "SELECT catalog_owner FROM system.information_schema.catalogs "
+                            f"WHERE catalog_name='{C.CATALOG}'", wid)
+    owner = rows[0][0] if ok and rows else ""
+    check("catalog not owned by _workspace_admins_ system group (hidden from workspace admins)",
+          bool(owner) and not owner.startswith("_workspace_admins_"), owner)
+    # entitlement-table self row-filter (defense-in-depth): the self-filter UDF is present
+    ok, rows = C.run_sql(w, "SELECT 1 FROM information_schema.routines WHERE routine_schema='gov' "
+                            "AND routine_name='entitlement_self_filter'", wid)
+    check("entitlement table self-filter present (defense-in-depth)", ok and len(rows) > 0)
 
     print("== Grants (least privilege) ==")
     def grantees(table):
         ok, rows = C.run_sql(w, f"SHOW GRANTS ON TABLE {table}", wid)
         return {(r[0], r[1]) for r in rows} if ok else set()  # (principal, action)
     g_gen, g_heat = grantees(C.GEN_TABLE), grantees(C.HEAT_TABLE)
-    check("role_generation SELECT on generation", ("role_generation", "SELECT") in g_gen)
-    check("role_heating SELECT on heating", ("role_heating", "SELECT") in g_heat)
-    check("role_cross_domain SELECT on both",
-          ("role_cross_domain", "SELECT") in g_gen and ("role_cross_domain", "SELECT") in g_heat)
+    check("alp_role_generation SELECT on generation", ("alp_role_generation", "SELECT") in g_gen)
+    check("alp_role_heating SELECT on heating", ("alp_role_heating", "SELECT") in g_heat)
+    check("alp_role_cross_domain SELECT on both",
+          ("alp_role_cross_domain", "SELECT") in g_gen and ("alp_role_cross_domain", "SELECT") in g_heat)
     check("member groups have NO direct SELECT on generation",
           not any(p in C.MEMBER_GROUPS and act == "SELECT" for p, act in g_gen))
 
@@ -90,7 +102,7 @@ def main() -> int:
     for t in C.DOMAIN_TAGS:
         check(f"domain exists: {t}", t in dom_tags)
     ok, rows = C.run_sql(w, "SELECT table_name, tag_name FROM "
-        f"{C.CATALOG}.information_schema.table_tags WHERE tag_name LIKE 'Energy%'", wid)
+        f"{C.CATALOG}.information_schema.table_tags WHERE tag_name LIKE 'ALP Energy%'", wid)
     asset_tags = {(r[0], r[1]) for r in rows} if ok else set()
     # every TABLE/VIEW asset (fact tables, sites dimension, certified metric views)
     # carries its subdomain tag — so new assets can't silently miss the domain mapping
@@ -158,22 +170,35 @@ def main() -> int:
         pols = {p.name: p.policy_id for p in w.cluster_policies.list()}
     except Exception as e:
         pols = {}; print(f"  [INFO] cluster policies unreadable: {repr(e)[:80]}")
-    pid = pols.get(C.COMPUTE_POLICY_NAME)
-    if pid is None:
+    if not any(C.compute_policy_name(r) in pols for r in C.ROLE_GROUPS):
         print("  [INFO] compute-governance module not deployed (optional) — skipping its checks.")
     else:
-        check(f"compute policy exists: {C.COMPUTE_POLICY_NAME}", True, pid)
-        acl = w.api_client.do("GET", f"/api/2.0/permissions/cluster-policies/{pid}")
-        cp_runners = {x.get("group_name") for x in acl.get("access_control_list", [])
-                      if any(p.get("permission_level") == "CAN_USE" for p in x.get("all_permissions", []))}
-        check("compute policy CAN_USE for all role groups", set(C.ROLE_GROUPS) <= cp_runners)
-        # serverless usage/budget policy — Preview; informational (don't fail the suite)
+        # one cluster policy per role: exists + CAN_USE scoped to THAT role only + carries alp_role tag
+        for role in C.ROLE_GROUPS:
+            name = C.compute_policy_name(role); pid = pols.get(name)
+            check(f"compute policy exists: {name}", pid is not None, pid or "")
+            if not pid:
+                continue
+            acl = w.api_client.do("GET", f"/api/2.0/permissions/cluster-policies/{pid}")
+            cp_runners = {x.get("group_name") for x in acl.get("access_control_list", [])
+                          if any(p.get("permission_level") == "CAN_USE" for p in x.get("all_permissions", []))}
+            # `admins` (workspace admins) always has implicit CAN_USE — expected. The scope
+            # we enforce: this role IS granted and NO OTHER demo role is (so tagging stays per-role).
+            other_roles = set(C.ROLE_GROUPS) - {role}
+            check(f"compute policy CAN_USE scoped to {role} (not other demo roles)",
+                  role in cp_runners and not (other_roles & cp_runners), str(sorted(cp_runners)))
+            defn = json.loads(w.cluster_policies.get(policy_id=pid).definition or "{}")
+            want_tag = C.COMPUTE_ROLE_TAG_VALUES[role]
+            check(f"compute policy stamps {C.COMPUTE_ROLE_TAG_KEY}={want_tag}",
+                  defn.get(f"custom_tags.{C.COMPUTE_ROLE_TAG_KEY}", {}).get("value") == want_tag)
+        # serverless usage/budget policies — Preview; informational (don't fail the suite)
         try:
             lst = a.api_client.do("GET", f"/api/2.1/accounts/{acc}/budget-policies") or {}
             names = {p.get("policy_name") for p in (lst.get("policies") or [])}
-            present = C.SERVERLESS_USAGE_POLICY in names
-            print(f"  [{'PASS' if present else 'INFO'}] serverless usage policy present: "
-                  f"{C.SERVERLESS_USAGE_POLICY}" + ("" if present else "  (Preview — may be off; not counted)"))
+            for role in C.ROLE_GROUPS:
+                nm = C.serverless_usage_policy_name(role); present = nm in names
+                print(f"  [{'PASS' if present else 'INFO'}] serverless usage policy present: {nm}"
+                      + ("" if present else "  (Preview — may be off; not counted)"))
         except Exception as e:
             print(f"  [INFO] serverless usage policy check skipped: {repr(e)[:80]}")
         # serverless access control — GA
@@ -195,6 +220,33 @@ def main() -> int:
         except Exception as e:
             print(f"  [INFO] serverless access control check skipped: {repr(e)[:80]}")
 
+    print("== Data engineering assets (optional; run driver/70_dataeng_assets.py) ==")
+    try:
+        pl = next((p for p in w.pipelines.list_pipelines(filter=f"name LIKE '{C.DATAENG_PIPELINE_NAME}'")
+                   if p.name == C.DATAENG_PIPELINE_NAME), None)
+    except Exception as e:
+        pl = None; print(f"  [INFO] pipelines unreadable: {repr(e)[:80]}")
+    if pl is None:
+        print("  [INFO] data-eng module not deployed (optional) — skipping its checks.")
+    else:
+        check(f"pipeline exists: {C.DATAENG_PIPELINE_NAME}", True, pl.pipeline_id)
+        pacl = w.api_client.do("GET", f"/api/2.0/permissions/pipelines/{pl.pipeline_id}")
+        pgrp = {x.get("group_name"): {q.get("permission_level") for q in x.get("all_permissions", [])}
+                for x in pacl.get("access_control_list", []) if x.get("group_name")}
+        pexp = {"MANAGE": "CAN_MANAGE", "RUN": "CAN_RUN", "VIEW": "CAN_VIEW"}
+        for r, lvl in C.DATAENG_ROLE_LEVEL.items():
+            check(f"pipeline {pexp[lvl]} for {r}", pexp[lvl] in pgrp.get(r, set()))
+        job = next((j for j in w.jobs.list(name=C.DATAENG_JOB_NAME)
+                    if (j.settings and j.settings.name) == C.DATAENG_JOB_NAME), None)
+        check(f"job exists: {C.DATAENG_JOB_NAME}", job is not None, str(job.job_id) if job else "")
+        if job:
+            jacl = w.api_client.do("GET", f"/api/2.0/permissions/jobs/{job.job_id}")
+            jgrp = {x.get("group_name"): {q.get("permission_level") for q in x.get("all_permissions", [])}
+                    for x in jacl.get("access_control_list", []) if x.get("group_name")}
+            jexp = {"MANAGE": "CAN_MANAGE", "RUN": "CAN_MANAGE_RUN", "VIEW": "CAN_VIEW"}
+            for r, lvl in C.DATAENG_ROLE_LEVEL.items():
+                check(f"job {jexp[lvl]} for {r}", jexp[lvl] in jgrp.get(r, set()))
+
     npass = sum(1 for ok, *_ in results if ok)
     print(f"\nMETADATA CHECKS: {npass}/{len(results)} passed.")
 
@@ -203,9 +255,9 @@ def main() -> int:
 These prove the live outcomes and cannot be scripted headlessly on this CLI
 (role assumption for a user is interactive). Run sql/10_persona_queries.sql
 after assuming each role. Expected:
-  role_generation  : generation OK (BE/DE/FR/NL); heating -> PERMISSION_DENIED
-  role_heating     : heating OK (BE/DE/FR/NL); generation -> PERMISSION_DENIED
-  role_cross_domain: both OK but FR+BE ONLY (gen 28 / heat 18); session_user() = 'role_cross_domain'
+  alp_role_generation  : generation OK (BE/DE/FR/NL); heating -> PERMISSION_DENIED
+  alp_role_heating     : heating OK (BE/DE/FR/NL); generation -> PERMISSION_DENIED
+  alp_role_cross_domain: both OK but FR+BE ONLY (gen 28 / heat 18); session_user() = 'alp_role_cross_domain'
 
 Genie (interactive): each domain role opens ITS space and gets an answer; the
 cross-domain role uses Genie One ("Ask Genie") to query across both domains and
@@ -216,7 +268,7 @@ that uses the certified metric view, e.g. "capacity factor by asset type" or
 "total generation by country". The answer is computed from the metric views
 generation.generation_metrics / heating.heating_metrics via MEASURE(), and the
 cross-domain role still sees FR+BE only (the metric view inherits the base-table
-geo filter). Then open the published dashboard "Energy KPIs (Governed)":
+geo filter). Then open the published dashboard "ALP Energy KPIs (Governed)":
 it renders the SAME certified measures, published with INDIVIDUAL data permission
 (run-as-viewer) so each viewer sees only their governed slice (cross-domain = FR+BE;
 a single-domain role sees its own domain, the other domain's tiles are empty).

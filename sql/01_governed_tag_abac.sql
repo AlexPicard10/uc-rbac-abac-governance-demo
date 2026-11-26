@@ -1,5 +1,5 @@
 -- ============================================================================
--- Unity Catalog RBAC + ABAC demo — 01 · Governed tag, grants & ABAC row filter
+-- UC RBAC + ABAC demo — 01 · Governed tag, grants & ABAC row filter
 -- ----------------------------------------------------------------------------
 -- Prereq: run AFTER the account groups/roles exist (driver/10_identity_setup.py),
 -- because the ABAC policy and the GRANTs reference the role groups by name.
@@ -8,49 +8,49 @@
 -- every matching table. One governed tag on `country_code`, one catalog-scoped
 -- row-filter policy that covers BOTH domain tables.
 -- ============================================================================
-USE CATALOG governance_demo;
+USE CATALOG alp_governance_demo;
 
 -- 1) GOVERNED TAGS (account-level) — value-less COLUMN MARKERS. Both ABAC policies
 --    bind by NAME via has_tag(); the tags carry no value. Declare BOTH up front so
 --    each is registered well before the policy that references it (a freshly created
 --    governed tag takes a few seconds to be usable in has_tag).
---      country       -> country_code  (geo row filter, step 5)
---      confidential  -> site_name     (column mask, step 6)
+--      alp_country       -> country_code  (geo row filter, step 5)
+--      alp_confidential  -> site_name     (column mask, step 6)
 --    A row's country is the column's own value; which countries a role may see comes
 --    from the entitlement table (step 3b), keyed on the assumed role — not the tag.
-CREATE GOVERNED TAG country
+CREATE GOVERNED TAG alp_country
   DESCRIPTION 'Marks the country_code column so the ABAC row-filter policy binds via has_tag(); access is decided by the entitlement table.';
-CREATE GOVERNED TAG confidential
+CREATE GOVERNED TAG alp_confidential
   DESCRIPTION 'Marks a confidential column so the ABAC column-mask policy binds via has_tag(); no value needed.';
 
 -- 2) Put the markers on the columns (no value needed).
-ALTER TABLE generation.generation_daily ALTER COLUMN country_code SET TAGS ('country' = '');
-ALTER TABLE heating.heating_consumption  ALTER COLUMN country_code SET TAGS ('country' = '');
-ALTER TABLE generation.generation_daily ALTER COLUMN site_name    SET TAGS ('confidential' = '');
+ALTER TABLE generation.generation_daily ALTER COLUMN country_code SET TAGS ('alp_country' = '');
+ALTER TABLE heating.heating_consumption  ALTER COLUMN country_code SET TAGS ('alp_country' = '');
+ALTER TABLE generation.generation_daily ALTER COLUMN site_name    SET TAGS ('alp_confidential' = '');
 
 -- 3) Least-privilege UC grants — to the ROLE groups only.
 --    Member groups get NO direct data access; they only hold ASSUME on a role.
-GRANT USE CATALOG ON CATALOG governance_demo TO `role_generation`;
-GRANT USE CATALOG ON CATALOG governance_demo TO `role_heating`;
-GRANT USE CATALOG ON CATALOG governance_demo TO `role_cross_domain`;
+GRANT USE CATALOG ON CATALOG alp_governance_demo TO `alp_role_generation`;
+GRANT USE CATALOG ON CATALOG alp_governance_demo TO `alp_role_heating`;
+GRANT USE CATALOG ON CATALOG alp_governance_demo TO `alp_role_cross_domain`;
 
-GRANT USE SCHEMA ON SCHEMA generation TO `role_generation`;
-GRANT USE SCHEMA ON SCHEMA generation TO `role_cross_domain`;
-GRANT USE SCHEMA ON SCHEMA heating    TO `role_heating`;
-GRANT USE SCHEMA ON SCHEMA heating    TO `role_cross_domain`;
+GRANT USE SCHEMA ON SCHEMA generation TO `alp_role_generation`;
+GRANT USE SCHEMA ON SCHEMA generation TO `alp_role_cross_domain`;
+GRANT USE SCHEMA ON SCHEMA heating    TO `alp_role_heating`;
+GRANT USE SCHEMA ON SCHEMA heating    TO `alp_role_cross_domain`;
 
-GRANT SELECT ON TABLE generation.generation_daily TO `role_generation`;
-GRANT SELECT ON TABLE generation.generation_daily TO `role_cross_domain`;
-GRANT SELECT ON TABLE heating.heating_consumption  TO `role_heating`;
-GRANT SELECT ON TABLE heating.heating_consumption  TO `role_cross_domain`;
+GRANT SELECT ON TABLE generation.generation_daily TO `alp_role_generation`;
+GRANT SELECT ON TABLE generation.generation_daily TO `alp_role_cross_domain`;
+GRANT SELECT ON TABLE heating.heating_consumption  TO `alp_role_heating`;
+GRANT SELECT ON TABLE heating.heating_consumption  TO `alp_role_cross_domain`;
 
 -- Shared reference table: readable by ALL three roles (reference data, not row-filtered).
-GRANT USE SCHEMA ON SCHEMA shared TO `role_generation`;
-GRANT USE SCHEMA ON SCHEMA shared TO `role_heating`;
-GRANT USE SCHEMA ON SCHEMA shared TO `role_cross_domain`;
-GRANT SELECT ON TABLE shared.country_reference TO `role_generation`;
-GRANT SELECT ON TABLE shared.country_reference TO `role_heating`;
-GRANT SELECT ON TABLE shared.country_reference TO `role_cross_domain`;
+GRANT USE SCHEMA ON SCHEMA shared TO `alp_role_generation`;
+GRANT USE SCHEMA ON SCHEMA shared TO `alp_role_heating`;
+GRANT USE SCHEMA ON SCHEMA shared TO `alp_role_cross_domain`;
+GRANT SELECT ON TABLE shared.country_reference TO `alp_role_generation`;
+GRANT SELECT ON TABLE shared.country_reference TO `alp_role_heating`;
+GRANT SELECT ON TABLE shared.country_reference TO `alp_role_cross_domain`;
 
 -- 3b) ENTITLEMENT (mapping) TABLE — best practice: per-role row filters keyed on
 --     the assumed role (session_user()). One row per role; 'ALL' = every country.
@@ -61,10 +61,25 @@ CREATE OR REPLACE TABLE gov.role_country_entitlements (
 ) COMMENT 'Row-filter entitlements keyed on the assumed role (session_user()); ALL = all countries';
 
 INSERT INTO gov.role_country_entitlements VALUES
-  ('role_generation',   'ALL'),   -- domain role: all countries (within its one domain)
-  ('role_heating',      'ALL'),   -- domain role: all countries
-  ('role_cross_domain', 'FR'),    -- cross-domain: France
-  ('role_cross_domain', 'BE');    -- cross-domain: Belgium
+  ('alp_role_generation',   'ALL'),   -- domain role: all countries (within its one domain)
+  ('alp_role_heating',      'ALL'),   -- domain role: all countries
+  ('alp_role_cross_domain', 'FR'),    -- cross-domain: France
+  ('alp_role_cross_domain', 'BE');    -- cross-domain: Belgium
+
+-- 3c) DEFENSE-IN-DEPTH on the entitlement table itself (the table that drives ABAC).
+--     Each of the 3 roles may see ONLY ITS OWN row; the presenter/admin (not a role)
+--     still sees all rows (so the "add/remove a row to change access" story + the
+--     validator keep working). The geo row-filter UDF below only ever looks up the
+--     CURRENT role's own rows (WHERE role_name = session_user()), so this self-filter
+--     never starves it. SET ROW FILTER is idempotent; CREATE OR REPLACE TABLE above
+--     tolerates an attached filter on re-run.
+CREATE OR REPLACE FUNCTION gov.entitlement_self_filter(rn STRING)
+RETURNS BOOLEAN
+COMMENT 'Row filter: each role sees only its own entitlement row; presenter/admin (not a role) sees all; geo-filter definer lookup is unaffected'
+RETURN rn = session_user()
+    OR session_user() NOT IN ('alp_role_generation', 'alp_role_heating', 'alp_role_cross_domain');
+
+ALTER TABLE gov.role_country_entitlements SET ROW FILTER gov.entitlement_self_filter ON (role_name);
 
 -- IMPORTANT (definer-context access): the row-filter UDF below reads THIS table under
 -- the function OWNER's rights. The owner needs an EXPLICIT `USE CATALOG` on this catalog
@@ -72,7 +87,7 @@ INSERT INTO gov.role_country_entitlements VALUES
 -- the definer context. Without it, role queries fail with "the owner of one of the
 -- underlying resources failed an authorization check" (SQLSTATE 42501). Grant it to
 -- whoever deploys/owns these objects (driver/20_governance.py does this automatically):
---   GRANT USE CATALOG ON CATALOG governance_demo TO `<owner-user-or-group>`;
+--   GRANT USE CATALOG ON CATALOG alp_governance_demo TO `<owner-user-or-group>`;
 
 -- 4) Row-filter UDF — keyed on the ACTIVE identity (session_user() = the assumed
 --    role) via an EXISTS against the entitlement table. 'ALL' means no restriction.
@@ -85,21 +100,21 @@ CREATE OR REPLACE FUNCTION gov.country_entitlement_filter(row_country STRING)
 RETURNS BOOLEAN
 COMMENT 'ABAC row filter keyed on the assumed role via gov.role_country_entitlements; ALL = all countries'
 RETURN EXISTS (
-  SELECT 1 FROM governance_demo.gov.role_country_entitlements e
+  SELECT 1 FROM alp_governance_demo.gov.role_country_entitlements e
   WHERE e.role_name = session_user()
     AND (e.country_code = 'ALL' OR e.country_code = row_country)
 );
 
 -- 5) ONE catalog-scoped ABAC row-filter policy, covers BOTH tables via the tag.
---    MATCH COLUMNS has_tag('country') binds the tagged country_code column (cc);
+--    MATCH COLUMNS has_tag('alp_country') binds the tagged country_code column (cc);
 --    USING COLUMNS (cc) passes just that column to the UDF (which looks up the role).
-CREATE OR REPLACE POLICY country_row_filter
-ON CATALOG governance_demo
+CREATE OR REPLACE POLICY alp_country_row_filter
+ON CATALOG alp_governance_demo
 COMMENT 'ABAC row filter: shows each role only its entitled countries via gov.role_country_entitlements, keyed on session_user()'
-ROW FILTER governance_demo.gov.country_entitlement_filter
-TO `role_generation`, `role_heating`, `role_cross_domain`
+ROW FILTER alp_governance_demo.gov.country_entitlement_filter
+TO `alp_role_generation`, `alp_role_heating`, `alp_role_cross_domain`
 FOR TABLES
-MATCH COLUMNS has_tag('country') AS cc
+MATCH COLUMNS has_tag('alp_country') AS cc
 USING COLUMNS (cc);
 
 -- Verify the single policy lands on BOTH tables:
@@ -107,22 +122,22 @@ USING COLUMNS (cc);
 --   SHOW EFFECTIVE POLICIES ON TABLE heating.heating_consumption;
 
 -- 6) ABAC COLUMN MASK — the other half of tag-driven table protection. The
---    confidential marker tag + its column assignment are declared in step 1-2.
+--    alp_confidential marker tag + its column assignment are declared in step 1-2.
 --    (Note: ABAC GRANT policies target AI securables — models/services/MCP/agents —
 --     NOT tables; table SELECT stays a direct GRANT. Tag-driven *table* control = row
 --     filters + column masks.) Here: redact a confidential column for the cross-domain role.
 CREATE OR REPLACE FUNCTION gov.mask_site(site_name STRING)
 RETURNS STRING
 COMMENT 'Column mask: the cross-domain role sees a redacted site identity; the domain owner sees it in full'
-RETURN CASE WHEN session_user() = 'role_cross_domain' THEN 'REDACTED' ELSE site_name END;
+RETURN CASE WHEN session_user() = 'alp_role_cross_domain' THEN 'REDACTED' ELSE site_name END;
 
 -- Single column-mask policy; ON COLUMN passes the tagged column to the mask UDF
 -- (no USING COLUMNS needed for a one-argument mask).
-CREATE OR REPLACE POLICY mask_confidential
-ON CATALOG governance_demo
-COMMENT 'ABAC column mask: redacts columns tagged confidential for the cross-domain role'
-COLUMN MASK governance_demo.gov.mask_site
-TO `role_generation`, `role_cross_domain`
+CREATE OR REPLACE POLICY alp_mask_confidential
+ON CATALOG alp_governance_demo
+COMMENT 'ABAC column mask: redacts columns tagged alp_confidential for the cross-domain role'
+COLUMN MASK alp_governance_demo.gov.mask_site
+TO `alp_role_generation`, `alp_role_cross_domain`
 FOR TABLES
-MATCH COLUMNS has_tag('confidential') AS c
+MATCH COLUMNS has_tag('alp_confidential') AS c
 ON COLUMN c;

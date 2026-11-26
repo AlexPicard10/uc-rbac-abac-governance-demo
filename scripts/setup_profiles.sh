@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time CLI profile setup for the Unity Catalog RBAC + ABAC demo.
+# One-time CLI profile setup for the UC RBAC + ABAC demo.
 # Creates a workspace profile and an account profile (both OAuth / browser login).
 #
 # Usage:
@@ -10,8 +10,8 @@ set -euo pipefail
 
 WS_HOST="${WS_HOST:?set WS_HOST to your workspace URL}"
 ACCOUNT_ID="${ACCOUNT_ID:?set ACCOUNT_ID (from the account console)}"
-WS_PROFILE="${DEMO_WS_PROFILE:-uc-gov}"
-ACCT_PROFILE="${DEMO_ACCT_PROFILE:-uc-gov-acct}"
+WS_PROFILE="${ALP_WS_PROFILE:-alp-gov}"
+ACCT_PROFILE="${ALP_ACCT_PROFILE:-alp-gov-acct}"
 
 echo "1/2 Workspace profile '$WS_PROFILE' (browser login)…"
 databricks auth login --host "$WS_HOST" --profile "$WS_PROFILE"

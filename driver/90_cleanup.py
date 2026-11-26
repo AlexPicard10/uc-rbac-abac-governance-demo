@@ -1,5 +1,5 @@
 """90 · Cleanup — removes ONLY demo-created objects, in dependency order.
-Leaves the catalog itself (it pre-existed) unless DEMO_DROP_CATALOG=1.
+Leaves the catalog itself (it pre-existed) unless ALP_DROP_CATALOG=1.
 
 Run: python driver/90_cleanup.py --yes
 """
@@ -32,23 +32,42 @@ def main() -> int:
     except Exception as e:
         print("genie cleanup:", repr(e)[:120])
 
-    # 1b) Compute governance (optional module): delete the cluster policy + serverless usage
-    #     policy. The serverless-compute CAN_USE grants to the role groups fall away when the
-    #     role groups are deleted below; the built-in Default compute objects are left intact.
+    # 1b) Compute governance (optional module): delete the per-role cluster policies +
+    #     serverless usage policies (plus any legacy single-policy names). The
+    #     serverless-compute CAN_USE grants to the role groups fall away when the role
+    #     groups are deleted below; the built-in Default compute objects are left intact.
+    cp_names = {C.compute_policy_name(r) for r in C.ROLE_GROUPS} | set(C.LEGACY_COMPUTE_POLICY_NAMES)
     try:
         for p in w.cluster_policies.list():
-            if p.name == C.COMPUTE_POLICY_NAME:
+            if p.name in cp_names:
                 w.cluster_policies.delete(policy_id=p.policy_id); print(f"deleted compute policy: {p.name}")
     except Exception as e:
         print("compute policy cleanup:", repr(e)[:120])
+    bp_names = {C.serverless_usage_policy_name(r) for r in C.ROLE_GROUPS} | set(C.LEGACY_SERVERLESS_USAGE_NAMES)
     try:
         base = f"/api/2.1/accounts/{a.config.account_id}/budget-policies"
         for p in ((a.api_client.do("GET", base) or {}).get("policies") or []):
-            if p.get("policy_name") == C.SERVERLESS_USAGE_POLICY:
+            if p.get("policy_name") in bp_names:
                 a.api_client.do("DELETE", f"{base}/{p.get('policy_id')}")
                 print(f"deleted serverless usage policy: {p.get('policy_name')}")
     except Exception as e:
         print("serverless usage policy cleanup:", repr(e)[:120])
+
+    # 1c) Data-eng assets (optional module): delete the Job + pipeline by name. The
+    #     dataeng schema (holding the pipeline's materialized view) is dropped with the
+    #     other schemas below. Source notebook folder is left in the user's home.
+    try:
+        for j in w.jobs.list(name=C.DATAENG_JOB_NAME):
+            if (j.settings and j.settings.name) == C.DATAENG_JOB_NAME:
+                w.jobs.delete(job_id=j.job_id); print(f"deleted job: {C.DATAENG_JOB_NAME} ({j.job_id})")
+    except Exception as e:
+        print("dataeng job cleanup:", repr(e)[:120])
+    try:
+        for p in w.pipelines.list_pipelines(filter=f"name LIKE '{C.DATAENG_PIPELINE_NAME}'"):
+            if p.name == C.DATAENG_PIPELINE_NAME:
+                w.pipelines.delete(pipeline_id=p.pipeline_id); print(f"deleted pipeline: {p.name} ({p.pipeline_id})")
+    except Exception as e:
+        print("dataeng pipeline cleanup:", repr(e)[:120])
 
     # 2) Discover Pages -> delete (they live in our domains; remove before the domains)
     try:
@@ -80,10 +99,11 @@ def main() -> int:
         f"DROP SCHEMA IF EXISTS {C.CATALOG}.heating CASCADE",
         f"DROP SCHEMA IF EXISTS {C.CATALOG}.shared CASCADE",
         f"DROP SCHEMA IF EXISTS {C.CATALOG}.gov CASCADE",
+        f"DROP SCHEMA IF EXISTS {C.CATALOG}.{C.DATAENG_SCHEMA} CASCADE",
         f"DROP GOVERNED TAG {C.GOVERNED_TAG}",
         f"DROP GOVERNED TAG {C.CONFIDENTIAL_TAG}",
     ] + [f"DROP GOVERNED TAG `{t}`" for t in C.DOMAIN_TAGS]
-    if os.environ.get("DEMO_DROP_CATALOG") == "1":
+    if os.environ.get("ALP_DROP_CATALOG") == "1":
         steps.append(f"DROP CATALOG IF EXISTS {C.CATALOG} CASCADE")
     for s in steps:
         ok, res = C.run_sql(w, s, wid, catalog=None)

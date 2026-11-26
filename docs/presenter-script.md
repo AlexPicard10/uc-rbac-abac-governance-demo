@@ -1,9 +1,9 @@
 # Presenter script — Unity Catalog governance + ontology (~6 min)
 
-**Audience:** Data & governance stakeholders.
+**Audience:** data & governance stakeholders.
 **One-liner takeaway:** *RBAC selects the active access context; ABAC protects the rows and columns within it — and the Genie ontology lets anyone ask for a governed KPI in plain language. One grant model, enforced everywhere (SQL, Genie, dashboards).*
 
-**Before you start:** SQL editor open on the serverless warehouse; know the top-bar **role switcher** (workspace name → *Assume role*); have **Genie One / "Ask Genie"**, **Discover → Browse by domain**, and the published dashboard **"Energy KPIs (Governed)"** ready in tabs. All data is synthetic.
+**Before you start:** SQL editor open on the serverless warehouse; know the top-bar **role switcher** (workspace name → *Assume role*); have **Genie One / "Ask Genie"**, **Discover → Browse by domain**, and the published dashboard **"ALP Energy KPIs (Governed)"** ready in tabs. All data is synthetic.
 
 > **Two scenarios, Tell → Show → Tell** — they fill the two `DEMO` slots in the "Governance on Databricks" deck: **Scenario 1 · Governance** (deck slide 20) and **Scenario 2 · Discover Pages + Genie One** (deck slide 55). Keep the roadmap/NDA slides out of the live portion — everything below is GA.
 
@@ -20,16 +20,16 @@
 
 1. **As admin (no role)** — the "before":
    ```sql
-   SELECT country_code, count(*) FROM governance_demo.generation.generation_daily GROUP BY country_code ORDER BY 1;
+   SELECT country_code, count(*) FROM alp_governance_demo.generation.generation_daily GROUP BY country_code ORDER BY 1;
    ```
    → all four: FR, BE, NL, DE.
-2. **Assume role → `role_generation`** (persona 1): `generation_daily` returns all four countries; `heating_consumption` → **PERMISSION_DENIED**. "Assuming a role *replaces* my permissions with the role's — I lost my admin reach."
-3. **Assume role → `role_cross_domain`** (persona 3): **both** domains return — but **FR + BE only**: gen **28** / heat **18** rows. `SELECT session_user();` → `role_cross_domain`.
+2. **Assume role → `alp_role_generation`** (persona 1): `generation_daily` returns all four countries; `heating_consumption` → **PERMISSION_DENIED**. "Assuming a role *replaces* my permissions with the role's — I lost my admin reach."
+3. **Assume role → `alp_role_cross_domain`** (persona 3): **both** domains return — but **FR + BE only**: gen **28** / heat **18** rows. `SELECT session_user();` → `alp_role_cross_domain`.
 4. Still that role: `SELECT DISTINCT site_name …` → **`REDACTED`** (ABAC column mask), while the generation role sees real site names.
 
 **③ Tell — the result (15s):** "Three identities, three views. RBAC picked the context; ABAC filtered the rows *and* columns within it. *Which* countries comes from an **entitlement table keyed on `session_user()`** (cross-domain → `FR`,`BE`) — to widen or narrow access I add/remove one table row, **no DDL, no new policy**. The filter evaluates the active role, not my login, so even an admin acting as the role is held to exactly what it can see."
 
-> Entitlement note: `role_cross_domain` has **Consumer access** (Genie/dashboards, not the SQL editor). Run its SQL in the editor only if you temporarily grant it `databricks-sql-access`; otherwise land its FR+BE proof in **Genie One** (Scenario 2). An un-assumed admin bypasses the filter — always assume the role.
+> Entitlement note: `alp_role_cross_domain` has **Consumer access** (Genie/dashboards, not the SQL editor). Run its SQL in the editor only if you temporarily grant it `databricks-sql-access`; otherwise land its FR+BE proof in **Genie One** (Scenario 2). An un-assumed admin bypasses the filter — always assume the role.
 
 ---
 
@@ -38,7 +38,7 @@
 **① Tell — what I'll show (15s):** "A business user finds governed data by **business area** and just asks. I browse the Discover domain, open the business-rule **Page**, then ask **Genie One** a KPI question — the **certified metric view** answers precisely, still governed to my active role."
 
 **② Show — live on Databricks (~3 min):**
-1. **(steward) Discover → Browse by domain → Energy Operations** → two subdomains + the shared `country_reference`, with the **Certified** metric views `generation_metrics` / `heating_metrics`. Open the **three governed Pages** — business-rule wikis the ontology reads:
+1. **(steward) Discover → Browse by domain → ALP Energy Operations** → two subdomains + the shared `country_reference`, with the **Certified** metric views `generation_metrics` / `heating_metrics`. Open the **three governed Pages** — business-rule wikis the ontology reads:
    - **Geo access rule — cross-domain sees FR + BE only** *(parent)* — the FR/BE restriction, in plain language.
    - **Renewable generation metrics** *(generation)* — metric definitions **+ the rule: availability < ~85% → flagged for maintenance review.**
    - **District-heating consumption metrics** *(heating)* — segments anonymized, reported monthly.
@@ -46,7 +46,7 @@
    "Discover shows each person only what they can access; **Pages carry the business rules**; certification tells Genie what to trust."
 2. **Genie — who asks what.** Assume each role in the top-bar role switcher; Genie writes & runs the SQL **as that role**, so every ontology answer is governed to it. (Genie is a consumer surface, so it works even for a Consumer-access role.)
 
-   **a) `role_generation` → open the "Renewable Generation Operations" Genie space** (domain analyst — sees all countries):
+   **a) `alp_role_generation` → open the "ALP Generation Operations" Genie space** (domain analyst — sees all countries):
    - > "Compare the capacity factor of wind versus solar for each country."
 
      Certified `generation_metrics`: the `Capacity Factor` measure joins `asset_reference` for nameplate capacity, split by asset type × country (`country_reference` join). All four countries; wind ≈ 55% vs solar ≈ 19%.
@@ -54,12 +54,12 @@
 
      **Synonyms** (utilization → Capacity Factor, technology → asset_type) **+ the rule from the "Renewable generation metrics" Page**.
 
-   **b) `role_heating` → open the "District Heating" Genie space** (domain analyst):
+   **b) `alp_role_heating` → open the "ALP District Heating" Genie space** (domain analyst):
    - > "Rank customer segments by total heating consumption and show each segment's share of the total."
 
      Certified `heating_metrics` by `Customer Segment`, with share-of-total.
 
-   **c) `role_cross_domain` → Genie One ("Ask Genie")** (cross-domain consumer — the governance punchline):
+   **c) `alp_role_cross_domain` → Genie One ("Ask Genie")** (cross-domain consumer — the governance punchline):
    - > "Compare the capacity factor of wind versus solar for each country."  *(the same question as (a))*
 
      Same certified metric — but now **FR + BE only**. Governance rides on top of the ontology.
@@ -71,7 +71,7 @@
      **No rows** — Genie can't exceed the role's ABAC scope.
 
    The point: domain analysts get the full ontology-powered picture; the cross-domain consumer gets the **same** answers, governed to FR + BE.
-3. Open the dashboard **"Energy KPIs (Governed)"** (published with **individual data permission**) → as the cross-domain role it shows the **same FR + BE** numbers. "Same certified measure, same answer — in the dashboard *and* in the agent."
+3. Open the dashboard **"ALP Energy KPIs (Governed)"** (published with **individual data permission**) → as the cross-domain role it shows the **same FR + BE** numbers. "Same certified measure, same answer — in the dashboard *and* in the agent."
 
 **③ Tell — the result (15s):** "The ontology gave Genie the business meaning — domains, **three governed Pages**, synonyms, and **certified metric views** — so it answered complex questions precisely instead of guessing SQL. Governance held end-to-end: FR + BE only, in Genie *and* the dashboard. The deck's benchmark — 1.6× accuracy on a fictional energy-suppliers workspace — is exactly this, on your data shape."
 

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Unity Catalog RBAC + ABAC demo — 00 · Synthetic data (Domain 1 + Domain 2)
+-- UC RBAC + ABAC demo — 00 · Synthetic data (Domain 1 + Domain 2)
 -- ----------------------------------------------------------------------------
 -- Creates the demo catalog/schemas and two small, DETERMINISTIC synthetic
 -- tables. All data is synthetic and bears no relation to any real company's
@@ -10,9 +10,9 @@
 -- The only value to change for another workspace is the catalog name below.
 -- ============================================================================
 
-CREATE CATALOG IF NOT EXISTS governance_demo
+CREATE CATALOG IF NOT EXISTS alp_governance_demo
   COMMENT 'Unity Catalog RBAC + ABAC demo (synthetic data only)';
-USE CATALOG governance_demo;
+USE CATALOG alp_governance_demo;
 
 CREATE SCHEMA IF NOT EXISTS generation COMMENT 'Domain 1 — renewable generation operations (synthetic)';
 CREATE SCHEMA IF NOT EXISTS heating    COMMENT 'Domain 2 — district-heating energy consumption (synthetic)';

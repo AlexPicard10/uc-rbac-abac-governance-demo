@@ -55,6 +55,15 @@ def main() -> int:
     ok, res = C.run_sql(w, f"GRANT USE CATALOG ON CATALOG {C.CATALOG} TO `{me}`", wid)
     print(f"  {'OK  ' if ok else 'WARN'} grant USE CATALOG to row-filter owner {me}" + ("" if ok else f" -> {res}"))
 
+    # Harden admin visibility: move catalog ownership OFF the auto-generated
+    # `_workspace_admins_<catalog>_<wsid>` system group. A workspace-created catalog is
+    # owned by that group, which makes EVERY workspace admin an owner -> they SEE the
+    # catalog in Catalog Explorer. Reassigning ownership to the deployer means a
+    # workspace-admin role with no grant + no ownership (e.g. an identity-only admin)
+    # no longer sees it. (A metastore/account admin still can — by design.)
+    ok, res = C.run_sql(w, f"ALTER CATALOG {C.CATALOG} OWNER TO `{me}`", wid)
+    print(f"  {'OK  ' if ok else 'WARN'} catalog owner -> {me} (hides catalog from workspace admins)" + ("" if ok else f" -> {res}"))
+
     # quick proof the one policy is on both tables
     for t in (C.GEN_TABLE, C.HEAT_TABLE):
         ok, rows = C.run_sql(w, f"SHOW EFFECTIVE POLICIES ON TABLE {t}", wid)

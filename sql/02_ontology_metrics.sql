@@ -1,5 +1,5 @@
 -- ============================================================================
--- Unity Catalog RBAC + ABAC demo — 02 · Ontology / UC-semantics layer
+-- UC RBAC + ABAC demo — 02 · Ontology / UC-semantics layer
 -- ----------------------------------------------------------------------------
 -- Prereq: run AFTER 00 (tables + asset_reference + comments) and 01 (grants/ABAC),
 -- because the metric-view grants reference the role groups and the constraints
@@ -18,7 +18,7 @@
 -- The views read the dimension tables with the OWNER's rights, so the roles need
 -- SELECT only on the metric views, not on asset_reference.
 -- ============================================================================
-USE CATALOG governance_demo;
+USE CATALOG alp_governance_demo;
 
 -- 1) PK / FK RELATIONSHIPS (informational: NOT ENFORCED RELY) --------------------
 --    RELY lets the Genie ontology + the optimizer use the relationships for join
@@ -53,14 +53,14 @@ ALTER TABLE generation.generation_daily ADD CONSTRAINT gen_asset_fk
 CREATE OR REPLACE VIEW generation.generation_metrics
 WITH METRICS LANGUAGE YAML AS $$
 version: 1.1
-source: governance_demo.generation.generation_daily
+source: alp_governance_demo.generation.generation_daily
 comment: "Governed renewable-generation KPIs (synthetic). A metric view over generation_daily, so the base-table ABAC geo row filter still applies - results reflect the querying role (cross-domain sees FR+BE)."
 joins:
   - name: dim_asset
-    source: governance_demo.generation.asset_reference
+    source: alp_governance_demo.generation.asset_reference
     "on": source.site_id = dim_asset.site_id
   - name: dim_country
-    source: governance_demo.shared.country_reference
+    source: alp_governance_demo.shared.country_reference
     "on": source.country_code = dim_country.country_code
 dimensions:
   - name: Country
@@ -120,11 +120,11 @@ $$;
 CREATE OR REPLACE VIEW heating.heating_metrics
 WITH METRICS LANGUAGE YAML AS $$
 version: 1.1
-source: governance_demo.heating.heating_consumption
+source: alp_governance_demo.heating.heating_consumption
 comment: "Governed district-heating consumption KPIs (synthetic). A metric view over heating_consumption, so the base-table ABAC geo row filter still applies - results reflect the querying role (cross-domain sees FR+BE)."
 joins:
   - name: dim_country
-    source: governance_demo.shared.country_reference
+    source: alp_governance_demo.shared.country_reference
     "on": source.country_code = dim_country.country_code
 dimensions:
   - name: Country
@@ -179,10 +179,10 @@ $$;
 -- 3) GRANTS (least privilege) — SELECT on the metric views only ----------------
 --    The views read the dimensions with the owner's rights, so roles need SELECT
 --    on the metric view only. The base-table geo row filter still applies per role.
-GRANT SELECT ON VIEW generation.generation_metrics TO `role_generation`;
-GRANT SELECT ON VIEW generation.generation_metrics TO `role_cross_domain`;
-GRANT SELECT ON VIEW heating.heating_metrics       TO `role_heating`;
-GRANT SELECT ON VIEW heating.heating_metrics       TO `role_cross_domain`;
+GRANT SELECT ON VIEW generation.generation_metrics TO `alp_role_generation`;
+GRANT SELECT ON VIEW generation.generation_metrics TO `alp_role_cross_domain`;
+GRANT SELECT ON VIEW heating.heating_metrics       TO `alp_role_heating`;
+GRANT SELECT ON VIEW heating.heating_metrics       TO `alp_role_cross_domain`;
 
 -- 4) CERTIFICATION — mark the KPIs as trusted ("modeled, certified knowledge").
 --    Genie prioritizes certified assets; shows a Certified badge in Catalog/Discover.

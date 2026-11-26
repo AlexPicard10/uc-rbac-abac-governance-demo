@@ -1,22 +1,22 @@
 -- ============================================================================
--- Unity Catalog RBAC + ABAC demo — 11 · "How it works" evidence view
+-- UC RBAC + ABAC demo — 11 · "How it works" evidence view
 -- ----------------------------------------------------------------------------
 -- Run as the admin/steward (no role assumed) to show the governance wiring:
 -- grants, the governed tag, the single ABAC policy on both tables, and audit.
 -- ============================================================================
-USE CATALOG governance_demo;
+USE CATALOG alp_governance_demo;
 
 -- 1) The governed tag marks country_code in BOTH domains. tag_value is empty —
 --    the tag is a pure marker; the policy binds by NAME via has_tag(). -----------
 SELECT schema_name, table_name, column_name, tag_name, tag_value
 FROM information_schema.column_tags
-WHERE tag_name = 'country'
+WHERE tag_name = 'alp_country'
 ORDER BY schema_name;
 
 -- 2) ONE ABAC policy, its type, scope and target principals -------------------
 SELECT policy_name, policy_type, on_securable_type, to_principals, match_columns
 FROM information_schema.abac_policy_definitions
-WHERE policy_name = 'country_row_filter';
+WHERE policy_name = 'alp_country_row_filter';
 
 -- 3) The SAME policy is effective on BOTH tables (tag-driven, one definition) --
 SHOW EFFECTIVE POLICIES ON TABLE generation.generation_daily;

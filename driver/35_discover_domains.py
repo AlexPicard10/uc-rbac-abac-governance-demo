@@ -1,6 +1,6 @@
 """35 · Unity Catalog "Discover" domains + Pages (Beta). Idempotent.
 
-Creates an "Energy Operations" parent domain with two subdomains
+Creates an "ALP Energy Operations" parent domain with two subdomains
 (Renewable Generation, District Heating), assigns the demo schemas/tables as
 assets (the shared country_reference table belongs to BOTH subdomains), and
 publishes business-rule Pages on each domain.
@@ -23,7 +23,7 @@ ICONS = {C.DOMAIN_PARENT_TAG: ("PLANET", "#1B3139"),
          C.DOMAIN_HEAT_TAG: ("CITY", "#FFAB00")}
 META = {
     C.DOMAIN_PARENT_TAG: ("Synthetic energy domains (governed by UC RBAC + ABAC)",
-        "Business area grouping the company's renewable generation and district-heating data. "
+        "Business area grouping renewable generation and district-heating data. "
         "Synthetic data; access governed by Unity Catalog RBAC + ABAC."),
     C.DOMAIN_GEN_TAG: ("Generation sites, output (MWh) & availability",
         "Renewable generation operations (Domain 1): sites/assets, country, daily generation and availability."),
@@ -36,12 +36,12 @@ PAGES = {
         "Geo access rule — cross-domain sees FR + BE only",
         "Business rule: the cross-domain role is limited to France (FR) and Belgium (BE) across both domains.",
         ["geo restriction", "country filter", "cross-domain countries"],
-        "## Rule\nA user acting as **role_cross_domain** can query **both** domains but sees "
+        "## Rule\nA user acting as **alp_role_cross_domain** can query **both** domains but sees "
         "**only rows for the countries in its entitlement — `FR` and `BE`**. Domain-specific roles "
-        "(**role_generation**, **role_heating**) see **all countries** within their single "
+        "(**alp_role_generation**, **alp_role_heating**) see **all countries** within their single "
         "permitted domain.\n\n"
-        "## How it is enforced\nA Unity Catalog **ABAC row-filter policy** (`country_row_filter`) "
-        "bound by the governed tag **`country`** on `country_code`. The filter evaluates the "
+        "## How it is enforced\nA Unity Catalog **ABAC row-filter policy** (`alp_country_row_filter`) "
+        "bound by the governed tag **`alp_country`** on `country_code`. The filter evaluates the "
         "**active role** via `session_user()` against the entitlement table `gov.role_country_entitlements` "
         "— not group membership. To change which countries a role sees, add or remove a row in that "
         "table (no DDL).\n\n"

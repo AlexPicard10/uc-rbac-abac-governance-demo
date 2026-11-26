@@ -23,20 +23,20 @@
 <body>
   <span class="pill">UNITY CATALOG · RBAC + ABAC</span>
   <h1>One policy, two domains — access decided by your active role</h1>
-  <p class="sub">Synthetic demo · generation + district-heating · AWS</p>
+  <p class="sub">Synthetic demo · generation + district-heating · AWS · eu-west-3</p>
 
   <div class="grid">
     <div class="card">
       <h3>1 · RBAC — assumable roles</h3>
       <p>Users join a <b>member group</b> that may <b>ASSUME</b> a <b>role</b>. Assuming a role <b>replaces</b> the session's permissions with the role's (one active role at a time).</p>
-      <span class="tag">generation_users → role_generation</span>
-      <span class="tag">heating_users → role_heating</span>
-      <span class="tag">cross_domain_users → role_cross_domain</span>
+      <span class="tag">alp_generation_users → alp_role_generation</span>
+      <span class="tag">alp_heating_users → alp_role_heating</span>
+      <span class="tag">alp_cross_domain_users → alp_role_cross_domain</span>
     </div>
     <div class="card">
       <h3>2 · ABAC — governed tag + 1 policy</h3>
       <p>A governed tag marks <code>country_code</code>, so one catalog-scoped row-filter policy protects <b>both</b> tables. Which rows each role sees comes from an <b>entitlement table keyed on the active role</b> (<code>session_user()</code>): domain roles = all; cross-domain = FR + BE.</p>
-      <span class="tag">GOVERNED TAG country</span>
+      <span class="tag">GOVERNED TAG alp_country</span>
       <span class="tag">ROW FILTER ← entitlement table (cross-domain = FR+BE)</span>
     </div>
     <div class="card">
@@ -58,11 +58,11 @@
 
   <div class="flow"><pre>
    MEMBER GROUP            ──ASSUME──▶   ROLE (active identity)         UNITY CATALOG GRANTS
-   generation_users      →        role_generation     →    SELECT generation            <span class="red">heating: DENIED</span>
-   heating_users         →        role_heating        →    SELECT heating               <span class="red">generation: DENIED</span>
-   cross_domain_users    →        role_cross_domain   →    SELECT generation + heating  ─┐
+   alp_generation_users      →        alp_role_generation     →    SELECT generation            <span class="red">heating: DENIED</span>
+   alp_heating_users         →        alp_role_heating        →    SELECT heating               <span class="red">generation: DENIED</span>
+   alp_cross_domain_users    →        alp_role_cross_domain   →    SELECT generation + heating  ─┐
                                                                                                      │
-   governed tag  country  on  country_code  (both tables)                                      ▼
+   governed tag  alp_country  on  country_code  (both tables)                                      ▼
             └──▶  ONE ABAC row-filter policy + entitlement table (keyed on role)  ──▶  <span class="teal">cross-domain = FR + BE rows</span>
                                                                                  domain roles = unrestricted
    certified metric views  →  MEASURE() KPIs over the governed tables  ──▶  <span class="teal">same KPI in dashboard + Genie One</span>

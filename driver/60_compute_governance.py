@@ -1,18 +1,21 @@
 """60 · Compute & cost governance (OPTIONAL — complements the UC *data* governance).
 
-Three controls, all ADDITIVE / non-destructive by default:
+Three controls, all ADDITIVE / non-destructive by default. Cost attribution is PER
+ROLE: one policy per role group, each stamping a distinct `alp_role` tag, scoped to
+that role group only — so system.billing.usage.custom_tags can split spend by role.
 
-  (a) Compute (cluster) policy        [GA]      — enforces fixed custom_tags + cost
-      guardrails on CLASSIC compute, so every cluster created under it is auto-tagged
-      and auto-terminates. CAN_USE is granted to the demo role groups.
-  (b) Serverless usage/budget policy  [Preview] — auto-stamps the same tags onto
-      SERVERLESS usage (notebooks/jobs/pipelines/apps) so spend shows up in
-      system.billing.usage.custom_tags for attribution. Degrades gracefully if the
-      preview isn't enabled on the account.
+  (a) Compute (cluster) policies      [GA]      — ONE per role group. Each enforces the
+      common tags + alp_role=<role> on CLASSIC compute, so every cluster a role creates
+      is auto-tagged for that role (+ cost guardrails). CAN_USE is granted to the matching
+      role group ONLY.
+  (b) Serverless usage/budget policies [Preview] — ONE per role group, stamping the same
+      per-role tags onto SERVERLESS usage (notebooks/jobs/pipelines/apps). Degrades
+      gracefully if the preview/permission isn't available on the account.
   (c) Serverless compute access control [GA]    — grants the role groups CAN_USE on the
-      built-in Default Interactive / Default Automated Compute. By default this is
-      ADDITIVE (All Users access is left intact, so you can't lock yourself out).
-      Set DEMO_RESTRICT_SERVERLESS=1 to tighten access to the role groups + you only.
+      built-in Default Interactive / Default Automated Compute. ADDITIVE by default (All
+      Users left intact). Set DEMO_RESTRICT_SERVERLESS=1 to tighten to the role groups + you.
+      (This is access control, not tagging — the Default serverless compute is shared, so
+      serverless per-role *tagging* comes from the budget policies in (b).)
 
 Run:  python driver/60_compute_governance.py
 Env:  DEMO_RESTRICT_SERVERLESS=1   restrict Default serverless compute to role groups + current user
@@ -23,8 +26,8 @@ import _common as C
 from databricks.sdk.service import iam
 
 
-# (a) Compute (cluster) policy ----------------------------------------------
-def cluster_policy_definition() -> str:
+# (a) Compute (cluster) policies — one per role ------------------------------
+def cluster_policy_definition(role: str) -> str:
     """Databricks Cluster Policy Definition Language: attribute path -> rule."""
     d = {
         # cost guardrail: idle clusters self-terminate within 2h (default 30m)
@@ -34,50 +37,71 @@ def cluster_policy_definition() -> str:
                                "values": ["USER_ISOLATION", "SINGLE_USER"],
                                "defaultValue": "USER_ISOLATION"},
     }
-    # fixed custom tags -> every cluster created under this policy is auto-tagged
-    for k, v in C.COMPUTE_TAGS.items():
+    # fixed custom tags (common + alp_role) -> every cluster under this policy is auto-tagged
+    for k, v in C.compute_tags_for_role(role).items():
         d[f"custom_tags.{k}"] = {"type": "fixed", "value": v}
     return json.dumps(d)
 
 
-def ensure_cluster_policy(w) -> None:
-    name, definition = C.COMPUTE_POLICY_NAME, cluster_policy_definition()
-    existing = next((p for p in w.cluster_policies.list() if p.name == name), None)
-    if existing:
-        w.cluster_policies.edit(policy_id=existing.policy_id, name=name, definition=definition)
-        pid = existing.policy_id; print(f"(a) compute policy updated: {name} ({pid})")
-    else:
-        pid = w.cluster_policies.create(name=name, definition=definition).policy_id
-        print(f"(a) compute policy created: {name} ({pid})")
-    acl = [iam.AccessControlRequest(group_name=r, permission_level=iam.PermissionLevel.CAN_USE)
-           for r in C.ROLE_GROUPS]
-    try:
-        w.cluster_policies.set_permissions(cluster_policy_id=pid, access_control_list=acl)
-        print(f"    CAN_USE -> {C.ROLE_GROUPS}")
-    except Exception as e:
-        print(f"    set_permissions WARN: {repr(e)[:120]}")
+def ensure_cluster_policies(w) -> None:
+    existing = {p.name: p for p in w.cluster_policies.list()}
+    # drop legacy flat-tag single policy if present
+    for legacy in C.LEGACY_COMPUTE_POLICY_NAMES:
+        if legacy in existing:
+            w.cluster_policies.delete(policy_id=existing[legacy].policy_id)
+            print(f"(a) removed legacy compute policy: {legacy}")
+    existing = {p.name: p for p in w.cluster_policies.list()}
+    for role in C.ROLE_GROUPS:
+        name, definition = C.compute_policy_name(role), cluster_policy_definition(role)
+        if name in existing:
+            pid = existing[name].policy_id
+            w.cluster_policies.edit(policy_id=pid, name=name, definition=definition)
+            print(f"(a) compute policy updated: {name} ({pid})")
+        else:
+            pid = w.cluster_policies.create(name=name, definition=definition).policy_id
+            print(f"(a) compute policy created: {name} ({pid})")
+        # CAN_USE to the MATCHING role group only -> that role's clusters carry its tag
+        acl = [iam.AccessControlRequest(group_name=role, permission_level=iam.PermissionLevel.CAN_USE)]
+        try:
+            w.cluster_policies.set_permissions(cluster_policy_id=pid, access_control_list=acl)
+            print(f"    CAN_USE -> {role}  (tag {C.COMPUTE_ROLE_TAG_KEY}={C.COMPUTE_ROLE_TAG_VALUES[role]})")
+        except Exception as e:
+            print(f"    set_permissions WARN: {repr(e)[:120]}")
 
 
-# (b) Serverless usage / budget policy (Public Preview) ----------------------
-def ensure_serverless_usage_policy(a, w) -> None:
-    name = C.SERVERLESS_USAGE_POLICY
+# (b) Serverless usage / budget policies — one per role (Public Preview) ------
+def ensure_serverless_usage_policies(a, w) -> None:
     acc = a.config.account_id
-    tags = [{"key": k, "value": v} for k, v in C.COMPUTE_TAGS.items()]
     base = f"/api/2.1/accounts/{acc}/budget-policies"
     try:
         listing = a.api_client.do("GET", base) or {}
-        policies = listing.get("policies") or listing.get("budget_policies") or []
-        found = next((p for p in policies if p.get("policy_name") == name), None)
-        if found:
-            print(f"(b) serverless usage policy exists: {name} ({found.get('policy_id','')})")
-            return
+    except Exception as e:
+        print(f"(b) serverless usage policies SKIPPED (Preview off / no permission on account): {repr(e)[:140]}")
+        return
+    by_name = {p.get("policy_name"): p for p in (listing.get("policies") or listing.get("budget_policies") or [])}
+    for legacy in C.LEGACY_SERVERLESS_USAGE_NAMES:
+        if legacy in by_name:
+            try:
+                a.api_client.do("DELETE", f"{base}/{by_name[legacy].get('policy_id')}")
+                print(f"(b) removed legacy serverless usage policy: {legacy}")
+            except Exception as e:
+                print(f"(b) legacy serverless policy delete WARN: {repr(e)[:100]}")
+    for role in C.ROLE_GROUPS:
+        name = C.serverless_usage_policy_name(role)
+        if name in by_name:
+            print(f"(b) serverless usage policy exists: {name} ({by_name[name].get('policy_id','')})")
+            continue
+        tags = [{"key": k, "value": v} for k, v in C.compute_tags_for_role(role).items()]
         body = {"policy": {"policy_name": name, "custom_tags": tags,
                            "binding_workspace_ids": [w.get_workspace_id()]},
                 "request_id": str(uuid.uuid4())}
-        r = a.api_client.do("POST", base, body=body) or {}
-        print(f"(b) serverless usage policy created: {name} ({r.get('policy_id','')})")
-    except Exception as e:
-        print(f"(b) serverless usage policy SKIPPED (Preview may be off on this account): {repr(e)[:140]}")
+        try:
+            r = a.api_client.do("POST", base, body=body) or {}
+            print(f"(b) serverless usage policy created: {name} ({r.get('policy_id','')})")
+            print(f"    -> grant this policy's CAN_USE to {role} (UI: Account > Usage > Budget policies) "
+                  "so that role's serverless usage is attributed to it.")
+        except Exception as e:
+            print(f"(b) serverless usage policy '{name}' SKIPPED: {repr(e)[:140]}")
 
 
 # (c) Serverless compute access control --------------------------------------
@@ -125,11 +149,16 @@ def ensure_serverless_access(w) -> None:
 
 def main() -> int:
     w = C.ws(); a = C.acct()
-    print("== (a) Compute (cluster) policy [GA] ==");              ensure_cluster_policy(w)
-    print("== (b) Serverless usage/budget policy [Preview] =="); ensure_serverless_usage_policy(a, w)
-    print("== (c) Serverless compute access control [GA] ==");   ensure_serverless_access(w)
-    print("\nCOMPUTE GOVERNANCE: done. Classic compute is auto-tagged + guardrailed; serverless "
-          "usage is tagged for attribution; serverless access is scoped to the role groups.")
+    print("== (a) Compute (cluster) policies, one per role [GA] ==");    ensure_cluster_policies(w)
+    print("== (b) Serverless usage/budget policies, one per role [Preview] =="); ensure_serverless_usage_policies(a, w)
+    print("== (c) Serverless compute access control [GA] ==");          ensure_serverless_access(w)
+    print("\nCOMPUTE GOVERNANCE: done. Each role has its own compute policy stamping "
+          f"{C.COMPUTE_ROLE_TAG_KEY}=<role> (+ {', '.join(C.COMPUTE_TAGS)}), so spend splits per role in "
+          "system.billing.usage.custom_tags. Attribution query:\n"
+          "  SELECT custom_tags.alp_role, sku_name, SUM(usage_quantity) dbus\n"
+          "  FROM system.billing.usage\n"
+          "  WHERE custom_tags.alp_cost_center = 'alp-governance-demo'\n"
+          "  GROUP BY 1, 2 ORDER BY 3 DESC;")
     return 0
 
 

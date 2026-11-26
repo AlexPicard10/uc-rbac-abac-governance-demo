@@ -1,10 +1,10 @@
-"""Shared config + helpers for the Unity Catalog RBAC + ABAC demo driver.
+"""Shared config + helpers for the UC RBAC + ABAC demo driver.
 
 Profiles (override via env):
-  DEMO_WS_PROFILE    workspace OAuth profile   (default: uc-gov)
-  DEMO_ACCT_PROFILE  account  OAuth profile    (default: uc-gov-acct)
-  DEMO_CATALOG       demo catalog              (default: governance_demo)
-  DEMO_WAREHOUSE_ID  pro/serverless warehouse  (default: auto-detect)
+  ALP_WS_PROFILE    workspace OAuth profile   (default: alp-gov)
+  ALP_ACCT_PROFILE  account  OAuth profile    (default: alp-gov-acct)
+  ALP_CATALOG       demo catalog              (default: alp_governance_demo)
+  ALP_WAREHOUSE_ID  pro/serverless warehouse  (default: auto-detect)
 
 All objects created by the demo carry these names so cleanup can target ONLY them.
 """
@@ -13,24 +13,24 @@ import os
 from databricks.sdk import WorkspaceClient, AccountClient
 from databricks.sdk.service.sql import StatementState
 
-WS_PROFILE   = os.environ.get("DEMO_WS_PROFILE", "uc-gov")
-ACCT_PROFILE = os.environ.get("DEMO_ACCT_PROFILE", "uc-gov-acct")
-CATALOG      = os.environ.get("DEMO_CATALOG", "governance_demo")
+WS_PROFILE   = os.environ.get("ALP_WS_PROFILE", "alp-gov")
+ACCT_PROFILE = os.environ.get("ALP_ACCT_PROFILE", "alp-gov-acct")
+CATALOG      = os.environ.get("ALP_CATALOG", "alp_governance_demo")
 
-MEMBER_GROUPS = ["generation_users", "heating_users", "cross_domain_users"]
-ROLE_GROUPS   = ["role_generation", "role_heating", "role_cross_domain"]
+MEMBER_GROUPS = ["alp_generation_users", "alp_heating_users", "alp_cross_domain_users"]
+ROLE_GROUPS   = ["alp_role_generation", "alp_role_heating", "alp_role_cross_domain"]
 # member group -> role group it may ASSUME
 PAIRS = list(zip(MEMBER_GROUPS, ROLE_GROUPS))
-CROSS_ROLE = "role_cross_domain"
+CROSS_ROLE = "alp_role_cross_domain"
 
 # Least-privilege WORKSPACE entitlements per role group (SCIM values).
 # Domain roles are SQL users; the cross-domain role is a pure *consumer*
 # (AI/BI dashboards + Genie), so it gets Consumer access = "workspace-consume"
 # and uses Genie One (not the SQL editor).
 ROLE_ENTITLEMENTS = {
-    "role_generation":   ["databricks-sql-access"],
-    "role_heating":      ["databricks-sql-access"],
-    "role_cross_domain": ["workspace-consume"],
+    "alp_role_generation":   ["databricks-sql-access"],
+    "alp_role_heating":      ["databricks-sql-access"],
+    "alp_role_cross_domain": ["workspace-consume"],
 }
 
 GEN_TABLE  = f"{CATALOG}.generation.generation_daily"
@@ -43,30 +43,30 @@ HEAT_METRIC_VIEW = f"{CATALOG}.heating.heating_metrics"         # certified KPI 
 CERT_TAG         = "system.certification_status"               # value 'certified' = trusted asset
 # metric view -> roles granted SELECT (the base-table ABAC geo filter still applies per role)
 METRIC_VIEW_ROLES = {
-    GEN_METRIC_VIEW:  ["role_generation", "role_cross_domain"],
-    HEAT_METRIC_VIEW: ["role_heating", "role_cross_domain"],
+    GEN_METRIC_VIEW:  ["alp_role_generation", "alp_role_cross_domain"],
+    HEAT_METRIC_VIEW: ["alp_role_heating", "alp_role_cross_domain"],
 }
 # AI/BI dashboard built on the metric views (driver/50_dashboard.py)
-DASHBOARD_NAME = "Energy KPIs (Governed)"
+DASHBOARD_NAME = "ALP Energy KPIs (Governed)"
 
 # Two single-domain Genie spaces (clean, no cross-table access warnings). The
 # cross-domain scenario is run with Genie One (workspace "Ask Genie"), which also
 # runs as the active role and enforces the ABAC FR filter.
 GENIE_SPACES = [
-    {"title": "Renewable Generation Operations (Domain 1)", "table": GEN_TABLE,
+    {"title": "ALP Generation Operations (Domain 1)", "table": GEN_TABLE,
      "metric_view": GEN_METRIC_VIEW,
-     "roles": ["role_generation", "role_cross_domain"]},
-    {"title": "District Heating (Domain 2)", "table": HEAT_TABLE,
+     "roles": ["alp_role_generation", "alp_role_cross_domain"]},
+    {"title": "ALP District Heating (Domain 2)", "table": HEAT_TABLE,
      "metric_view": HEAT_METRIC_VIEW,
-     "roles": ["role_heating", "role_cross_domain"]},
+     "roles": ["alp_role_heating", "alp_role_cross_domain"]},
 ]
 # Older single combined space to remove if present (superseded by the two above).
-LEGACY_GENIE_TITLES = ["Governance Demo - Generation & Heating"]
+LEGACY_GENIE_TITLES = ["ALP Governance Demo - Generation & Heating"]
 
 # Unity Catalog "Discover" domains (Beta). A domain is backed by a governed tag;
 # assets join a domain by carrying that tag (empty value = membership). The title
 # shown in Discover is the tag_key's leaf segment.
-DOMAIN_PARENT_TAG = "Energy Operations"
+DOMAIN_PARENT_TAG = "ALP Energy Operations"
 DOMAIN_GEN_TAG    = f"{DOMAIN_PARENT_TAG}/Renewable Generation"
 DOMAIN_HEAT_TAG   = f"{DOMAIN_PARENT_TAG}/District Heating"
 DOMAIN_TAGS       = [DOMAIN_PARENT_TAG, DOMAIN_GEN_TAG, DOMAIN_HEAT_TAG]
@@ -93,29 +93,73 @@ PAGES_BY_DOMAIN = {
     DOMAIN_GEN_TAG:    ["Renewable generation metrics"],
     DOMAIN_HEAT_TAG:   ["District-heating consumption metrics"],
 }
-GOVERNED_TAG = "country"
-POLICY_NAME  = "country_row_filter"
-CONFIDENTIAL_TAG = "confidential"            # marks columns masked by ABAC
-MASK_POLICY_NAME = "mask_confidential"       # tag-driven column-mask policy
+GOVERNED_TAG = "alp_country"
+POLICY_NAME  = "alp_country_row_filter"
+CONFIDENTIAL_TAG = "alp_confidential"            # marks columns masked by ABAC
+MASK_POLICY_NAME = "alp_mask_confidential"       # tag-driven column-mask policy
 
 # Row-filter entitlement (mapping) table, keyed on the assumed role (session_user()).
 # 'ALL' = every country. Best practice: per-role row filters keyed on the assumed role.
 ENTITLEMENT_TABLE = "gov.role_country_entitlements"
 ROLE_COUNTRY_ENTITLEMENTS = {
-    "role_generation":   ["ALL"],
-    "role_heating":      ["ALL"],
-    "role_cross_domain": ["FR", "BE"],
+    "alp_role_generation":   ["ALL"],
+    "alp_role_heating":      ["ALL"],
+    "alp_role_cross_domain": ["FR", "BE"],
 }
 
 # --- Compute & cost governance (driver/60_compute_governance.py) -------------
 # Complementary to the UC *data* governance above: restrict/limit serverless and
-# auto-tag compute for cost attribution. Brand-neutral names (identical in any
-# workspace); the only per-env values come from C.ROLE_GROUPS.
-COMPUTE_POLICY_NAME     = "Governance Demo Compute Policy"    # classic compute (GA)
-SERVERLESS_USAGE_POLICY = "Governance Demo Serverless Usage"  # serverless budget policy (Preview)
-# Custom tags ENFORCED on classic compute (cluster policy) AND stamped on serverless
-# usage (budget policy) -> surface in system.billing.usage.custom_tags for attribution.
-COMPUTE_TAGS = {"cost_center": "governance-demo", "managed_by": "uc-governance-demo"}
+# auto-tag compute for cost attribution. Attribution is PER ROLE: one cluster policy
+# (+ one serverless budget policy) per role group, each stamping a distinct `alp_role`
+# value, scoped (CAN_USE) to that role group only. All tags carry the `alp` trigram so
+# they are trivial to find in the UI and in system.billing.usage.custom_tags.
+#
+# Common tags stamped on EVERY demo compute (classic via cluster policy, serverless via
+# budget policy) -> surface in system.billing.usage.custom_tags.
+COMPUTE_TAGS = {"alp_cost_center": "alp-governance-demo", "alp_managed_by": "alp-uc-governance-demo"}
+# Per-role dimension: the tag key + the value stamped for each role group.
+COMPUTE_ROLE_TAG_KEY = "alp_role"
+COMPUTE_ROLE_TAG_VALUES = {
+    "alp_role_generation":   "generation",
+    "alp_role_heating":      "heating",
+    "alp_role_cross_domain": "cross_domain",
+}
+# One policy per role. Names carry "ALP ... - <role>" so they sort together + are easy to find.
+COMPUTE_POLICY_PREFIX   = "ALP Governance Demo Compute"
+SERVERLESS_USAGE_PREFIX = "ALP Governance Demo Serverless"
+
+
+def compute_policy_name(role: str) -> str:
+    return f"{COMPUTE_POLICY_PREFIX} - {COMPUTE_ROLE_TAG_VALUES[role]}"
+
+
+def serverless_usage_policy_name(role: str) -> str:
+    return f"{SERVERLESS_USAGE_PREFIX} - {COMPUTE_ROLE_TAG_VALUES[role]}"
+
+
+def compute_tags_for_role(role: str) -> dict:
+    """Common tags + the per-role alp_role tag (dict key->value)."""
+    return {**COMPUTE_TAGS, COMPUTE_ROLE_TAG_KEY: COMPUTE_ROLE_TAG_VALUES[role]}
+
+
+# Legacy single-policy names from the earlier flat-tag version — removed on redeploy + cleanup.
+LEGACY_COMPUTE_POLICY_NAMES   = ["Governance Demo Compute Policy"]
+LEGACY_SERVERLESS_USAGE_NAMES = ["Governance Demo Serverless Usage"]
+
+# --- Data engineering assets (driver/70_dataeng_assets.py) -------------------
+# A Lakeflow pipeline + a Job over the demo data, to DEMONSTRATE RBAC on workflow/
+# compute securables. Reuse the existing role groups with DIFFERENTIATED rights so
+# the demo shows "who can view / run / manage a pipeline & job". Names carry `alp`.
+DATAENG_SCHEMA        = "dataeng"            # pipeline output schema (inside the demo catalog)
+DATAENG_WS_DIR        = "alp_dataeng"        # workspace folder (under the user's home) for the source
+DATAENG_PIPELINE_NAME = "ALP DataEng Pipeline"
+DATAENG_JOB_NAME      = "ALP DataEng Job"
+# Semantic right per role -> mapped to the right job/pipeline ACL level in driver/70.
+DATAENG_ROLE_LEVEL = {
+    "alp_role_generation":   "MANAGE",   # owns the data-eng flow of its domain: full control
+    "alp_role_heating":      "RUN",      # may trigger runs, not edit
+    "alp_role_cross_domain": "VIEW",     # consumer: read-only visibility
+}
 
 
 def ws() -> WorkspaceClient:
@@ -127,8 +171,8 @@ def acct() -> AccountClient:
 
 
 def warehouse_id(w: WorkspaceClient) -> str:
-    """Return DEMO_WAREHOUSE_ID if set, else the first pro/serverless warehouse."""
-    wid = os.environ.get("DEMO_WAREHOUSE_ID")
+    """Return ALP_WAREHOUSE_ID if set, else the first pro/serverless warehouse."""
+    wid = os.environ.get("ALP_WAREHOUSE_ID")
     if wid:
         return wid
     best = None
@@ -137,7 +181,7 @@ def warehouse_id(w: WorkspaceClient) -> str:
             return wh.id
         best = best or wh.id
     if not best:
-        raise SystemExit("No SQL warehouse found. Set DEMO_WAREHOUSE_ID.")
+        raise SystemExit("No SQL warehouse found. Set ALP_WAREHOUSE_ID.")
     return best
 
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 import json, sys
 import _common as C
 
-# Brand palette (light/dark pairs where the theme expects them).
+# Demo palette (light/dark pairs where the theme expects them).
 VIZ = ["#00BDFF", "#003D7C", "#E5005B", "#FF7A59", "#00C389", "#001E62", "#6B7B8C"]
 PCT = {"type": "number-plain", "decimalPlaces": {"type": "max", "places": 1}}
 MWH = {"type": "number-plain", "decimalPlaces": {"type": "max", "places": 0}}
@@ -110,7 +110,7 @@ def build_dashboard_json() -> str:
     ]
 
     header = {"name": "header", "multilineTextboxSpec": {"lines": [
-        "## Energy KPIs — Governed by Unity Catalog\n",
+        "## ALP Energy KPIs — Governed by Unity Catalog\n",
         "\n",
         "Synthetic demo. Every number here comes from the **certified metric views** "
         "`generation.generation_metrics` and `heating.heating_metrics` — the same governed KPIs "
@@ -153,7 +153,7 @@ def main() -> int:
     from databricks.sdk.service.dashboards import Dashboard
     w = C.ws(); wid = C.warehouse_id(w)
     me = w.current_user.me().user_name
-    parent = f"/Workspace/Users/{me}/uc-governance-demo"
+    parent = f"/Workspace/Users/{me}/alp-governance-demo"
     try:
         w.workspace.mkdirs(parent)
     except Exception:

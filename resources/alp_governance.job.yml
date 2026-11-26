@@ -7,8 +7,8 @@
 # tolerates "already exists". Genie + validation run from the Python driver.
 resources:
   jobs:
-    governance_setup:
-      name: Governance Setup (RBAC + ABAC)
+    alp_governance_setup:
+      name: ALP Governance Setup (RBAC + ABAC)
       tasks:
         - task_key: generate_data
           sql_task:

@@ -7,7 +7,7 @@
 # account-admin work). The bundle job only covers the workspace-level SQL.
 # https://docs.databricks.com/dev-tools/bundles/index.html
 bundle:
-  name: governance_demo
+  name: alp_governance_demo
 
 include:
   - resources/*.yml
@@ -15,7 +15,7 @@ include:
 variables:
   catalog:
     description: Demo catalog (must already exist or be creatable by you).
-    default: governance_demo
+    default: alp_governance_demo
   warehouse_id:
     description: Pro/serverless SQL warehouse id used by the governance SQL tasks.
     default: 0000000000000000   # <-- change to your workspace's warehouse id

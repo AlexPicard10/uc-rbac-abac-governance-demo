@@ -1,7 +1,8 @@
 {
-  "_comment": "Compute (cluster) policy — GA. Enforces fixed custom_tags (every cluster created under this policy is auto-tagged for cost attribution) plus cost/governance guardrails. Apply with driver/60_compute_governance.py, or: databricks cluster-policies create --json @cluster-policy.json. Extend with node_type_id / spark_version allowlists for your workspace.",
-  "custom_tags.cost_center": { "type": "fixed", "value": "governance-demo" },
-  "custom_tags.managed_by":  { "type": "fixed", "value": "uc-governance-demo" },
+  "_comment": "Compute (cluster) policy — GA. ONE per role (this is the 'generation' variant). Enforces fixed custom_tags: the common alp_cost_center / alp_managed_by PLUS a per-role alp_role, so every cluster created under a role's policy is auto-tagged FOR THAT ROLE (cost attribution in system.billing.usage.custom_tags). CAN_USE is granted to that role group only. Apply with driver/60_compute_governance.py, or: databricks cluster-policies create --json @cluster-policy.json (repeat per role with alp_role = heating | cross_domain).",
+  "custom_tags.alp_cost_center": { "type": "fixed", "value": "alp-governance-demo" },
+  "custom_tags.alp_managed_by":  { "type": "fixed", "value": "alp-uc-governance-demo" },
+  "custom_tags.alp_role":        { "type": "fixed", "value": "generation" },
   "autotermination_minutes": { "type": "range", "maxValue": 120, "defaultValue": 30 },
   "data_security_mode":      { "type": "allowlist", "values": ["USER_ISOLATION", "SINGLE_USER"], "defaultValue": "USER_ISOLATION" }
 }

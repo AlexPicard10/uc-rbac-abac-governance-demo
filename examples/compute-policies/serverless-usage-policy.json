@@ -1,10 +1,11 @@
 {
-  "_comment": "Serverless usage (budget) policy — Public Preview. Auto-stamps custom tags onto serverless usage (notebooks/jobs/pipelines/apps) so spend shows up in system.billing.usage.custom_tags for attribution. Account-level: POST /api/2.1/accounts/{account_id}/budget-policies. Replace <workspace-id>.",
+  "_comment": "Serverless usage (budget) policy — Public Preview. ONE per role (this is the 'generation' variant). Auto-stamps the common alp tags + a per-role alp_role onto serverless usage (notebooks/jobs/pipelines/apps) so spend splits PER ROLE in system.billing.usage.custom_tags. Account-level: POST /api/2.1/accounts/{account_id}/budget-policies. Grant the policy's CAN_USE to the matching role group so that role's serverless usage is attributed to it. Replace <workspace-id>. Repeat per role with alp_role = heating | cross_domain.",
   "policy": {
-    "policy_name": "Governance Demo Serverless Usage",
+    "policy_name": "ALP Governance Demo Serverless - generation",
     "custom_tags": [
-      { "key": "cost_center", "value": "governance-demo" },
-      { "key": "managed_by",  "value": "uc-governance-demo" }
+      { "key": "alp_cost_center", "value": "alp-governance-demo" },
+      { "key": "alp_managed_by",  "value": "alp-uc-governance-demo" },
+      { "key": "alp_role",        "value": "generation" }
     ],
     "binding_workspace_ids": ["<workspace-id>"]
   },

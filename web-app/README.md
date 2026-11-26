@@ -1,4 +1,4 @@
-# Governance Demo — explainer web app
+# ALP Governance Demo — explainer web app
 
 A small, **self-contained** single-page slide deck that explains the Unity Catalog
 RBAC + ABAC demo scenario: the two synthetic domains, the three assumable roles, the

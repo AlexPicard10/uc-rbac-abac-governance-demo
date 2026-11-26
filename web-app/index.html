@@ -114,7 +114,7 @@
     <div class="wrap">
       <a class="brand" href="#top">
         <img src="favicon.svg" width="28" height="28" alt=""/>
-        <span><span class="t1">Unity Catalog · RBAC + ABAC</span><br/><span class="t2">Governance Demo</span></span>
+        <span><span class="t1">Unity Catalog · RBAC + ABAC</span><br/><span class="t2">ALP Governance Demo</span></span>
       </a>
       <nav class="navlinks">
         <a href="#domains">Two domains</a><a href="#rbac">RBAC</a><a href="#abac">ABAC</a>
@@ -143,7 +143,7 @@
         <div class="card stat"><div class="ic">🔎</div><div class="v">2</div><div class="l">ABAC policies</div></div>
         <div class="card stat"><div class="ic">🇫🇷</div><div class="v">FR·BE</div><div class="l">cross-domain scope</div></div>
       </div>
-      <p style="margin-top:28px;font-family:'JetBrains Mono';font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:rgba(0,61,124,.5)">Synthetic data only · not real data · use ← → to navigate</p>
+      <p style="margin-top:28px;font-family:'JetBrains Mono';font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:rgba(0,61,124,.5)">Synthetic data only · synthetic data only · use ← → to navigate</p>
     </div></section>
 
     <!-- 2 · TWO DOMAINS -->
@@ -180,21 +180,21 @@
       <p class="sub">Users join a <b>member group</b> that may <b>ASSUME</b> a <b>role</b>. Data is granted to roles only — member groups hold no access.</p>
       <div class="grid g3" style="margin-top:28px">
         <div class="card">
-          <div class="mono" style="border:none;background:none;padding:0">👤 generation_users</div>
+          <div class="mono" style="border:none;background:none;padding:0">👤 alp_generation_users</div>
           <div style="color:var(--magenta);font-family:'JetBrains Mono';font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 10px">↓ assume</div>
-          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 role_generation</div>
+          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 alp_role_generation</div>
           <div style="margin-top:14px"><div class="muted ok">✓ Generation</div><div class="muted no">✕ Heating — denied</div></div>
         </div>
         <div class="card">
-          <div class="mono" style="border:none;background:none;padding:0">👤 heating_users</div>
+          <div class="mono" style="border:none;background:none;padding:0">👤 alp_heating_users</div>
           <div style="color:var(--magenta);font-family:'JetBrains Mono';font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 10px">↓ assume</div>
-          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 role_heating</div>
+          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 alp_role_heating</div>
           <div style="margin-top:14px"><div class="muted ok">✓ Heating</div><div class="muted no">✕ Generation — denied</div></div>
         </div>
         <div class="card" style="border:1px solid rgba(229,0,91,.25)">
-          <div class="mono" style="border:none;background:none;padding:0">👤 cross_domain_users</div>
+          <div class="mono" style="border:none;background:none;padding:0">👤 alp_cross_domain_users</div>
           <div style="color:var(--magenta);font-family:'JetBrains Mono';font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 10px">↓ assume</div>
-          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 role_cross_domain</div>
+          <div class="mono" style="width:100%;background:rgba(0,61,124,.05)">🔑 alp_role_cross_domain</div>
           <div style="margin-top:14px"><div class="muted ok">✓ Generation <span class="pill-m" style="float:right">FR rows only</span></div><div class="muted ok">✓ Heating <span class="pill-m" style="float:right">FR rows only</span></div></div>
         </div>
       </div>
@@ -222,7 +222,7 @@
             <p class="muted" style="margin-top:12px">All countries, within its one permitted domain.</p>
           </div>
           <div class="card" style="border:1px solid rgba(229,0,91,.3)">
-            <div style="font-family:'JetBrains Mono';font-size:12px;color:rgba(0,30,98,.7)">🏷️ role_cross_domain · both domains</div>
+            <div style="font-family:'JetBrains Mono';font-size:12px;color:rgba(0,30,98,.7)">🏷️ alp_role_cross_domain · both domains</div>
             <div class="chips" style="margin-top:12px">
               <span class="cc" style="background:rgba(229,0,91,.15);color:var(--magenta);box-shadow:0 0 0 2px rgba(229,0,91,.4) inset">FR</span>
               <span class="cc" style="background:rgba(229,0,91,.15);color:var(--magenta);box-shadow:0 0 0 2px rgba(229,0,91,.4) inset">BE</span>
@@ -237,10 +237,10 @@
           <div class="codehead"><span class="d"></span><span class="d"></span><span class="d"></span>&nbsp;01_governed_tag_abac.sql</div>
 <pre><span style="color:var(--coral)">-- entitlement table, keyed on the assumed role</span>
 INSERT INTO gov.role_country_entitlements VALUES
-  ('role_generation',  'ALL'),
-  ('role_heating',     'ALL'),
-  ('role_cross_domain','FR'),
-  ('role_cross_domain','BE');
+  ('alp_role_generation',  'ALL'),
+  ('alp_role_heating',     'ALL'),
+  ('alp_role_cross_domain','FR'),
+  ('alp_role_cross_domain','BE');
 
 CREATE FUNCTION gov.country_entitlement_filter(
     row_country STRING) RETURNS BOOLEAN
@@ -250,13 +250,13 @@ CREATE FUNCTION gov.country_entitlement_filter(
       AND (e.country_code = 'ALL'
            OR e.country_code = row_country));
 
-CREATE POLICY country_row_filter
-  ON CATALOG governance_demo
+CREATE POLICY alp_country_row_filter
+  ON CATALOG alp_governance_demo
   ROW FILTER gov.country_entitlement_filter
-  TO `role_generation`, `role_heating`,
-     `role_cross_domain`
+  TO `alp_role_generation`, `alp_role_heating`,
+     `alp_role_cross_domain`
   FOR TABLES
-  MATCH COLUMNS <span style="color:var(--coral)">has_tag('country')</span> AS cc
+  MATCH COLUMNS <span style="color:var(--coral)">has_tag('alp_country')</span> AS cc
   USING COLUMNS (cc);</pre>
         </div>
       </div>
@@ -284,7 +284,7 @@ CREATE POLICY country_row_filter
         <div class="card">
           <div class="row"><div class="ic">🧭</div><div style="font-family:'Plus Jakarta Sans';font-weight:700;color:var(--navy)">Discover</div></div>
           <ul class="muted" style="margin-top:14px;list-style:none;display:flex;flex-direction:column;gap:10px">
-            <li>✓ Domain <b style="color:var(--navy)">Energy Operations</b> with 2 subdomains + a shared asset.</li>
+            <li>✓ Domain <b style="color:var(--navy)">ALP Energy Operations</b> with 2 subdomains + a shared asset.</li>
             <li>📄 Business-rule <b style="color:var(--navy)">Pages</b> on each domain (metric definitions, the geo rule).</li>
             <li>✓ Permission-aware: you browse only the assets you can access.</li>
           </ul>
@@ -352,8 +352,8 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
       <div style="margin-top:14px"><span class="pill-m">② Show — live on Databricks</span></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
         <div class="card step"><div class="row" style="flex:1"><div class="num">1</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">as admin · no role assumed</div><div class="muted" style="font-size:13px">count generation by country — the "before"</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ BE · DE · FR · NL</span></div></div>
-        <div class="card step"><div class="row" style="flex:1"><div class="num">2</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">Assume role → role_generation</div><div class="muted" style="font-size:13px">query each domain</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ generation: all</span><span class="oc no">✕ heating: DENIED</span></div></div>
-        <div class="card step"><div class="row" style="flex:1"><div class="num">3</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">Assume role → role_cross_domain</div><div class="muted" style="font-size:13px">query both domains</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ gen: FR+BE (28)</span><span class="oc ok">✓ heat: FR+BE (18)</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num">2</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">Assume role → alp_role_generation</div><div class="muted" style="font-size:13px">query each domain</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ generation: all</span><span class="oc no">✕ heating: DENIED</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num">3</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">Assume role → alp_role_cross_domain</div><div class="muted" style="font-size:13px">query both domains</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ gen: FR+BE (28)</span><span class="oc ok">✓ heat: FR+BE (18)</span></div></div>
         <div class="card step"><div class="row" style="flex:1"><div class="num">4</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">same role · site_name + session_user()</div><div class="muted" style="font-size:13px">the ABAC column mask + the active identity</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc no">✕ site_name: REDACTED</span><span class="oc ok">✓ session_user = role</span></div></div>
       </div>
       <div class="card-dark callout" style="margin-top:16px">
@@ -374,7 +374,7 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
       <div class="grid g2" style="margin-top:10px;align-items:stretch">
         <div class="card" style="border-left:4px solid var(--green)">
           <div class="row"><div class="ic">📄</div><div style="font-family:'Plus Jakarta Sans';font-weight:700;color:var(--navy)">Browse · 3 governed Pages</div></div>
-          <p class="muted" style="margin-top:8px;font-size:13px"><b style="color:var(--navy)">Discover → Browse by domain → Energy Operations.</b> Pages are business-rule wikis the ontology reads — authoritative rules, in plain language:</p>
+          <p class="muted" style="margin-top:8px;font-size:13px"><b style="color:var(--navy)">Discover → Browse by domain → ALP Energy Operations.</b> Pages are business-rule wikis the ontology reads — authoritative rules, in plain language:</p>
           <ul class="muted" style="margin-top:10px;list-style:none;display:flex;flex-direction:column;gap:9px;font-size:13px">
             <li>🌍 <b style="color:var(--navy)">Geo access rule</b> — cross-domain sees FR + BE only <span class="chip">parent</span></li>
             <li>🌬️ <b style="color:var(--navy)">Renewable generation metrics</b> — availability &lt; 85% → maintenance review <span class="chip">generation</span></li>
@@ -396,7 +396,7 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
       </div>
       <div class="grid g2" style="margin-top:10px">
         <div class="card step"><div class="row" style="flex:1"><div class="num" style="background:var(--magenta)">✕</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">push the boundary</div><div class="muted" style="font-size:13px">"Show heating consumption for Germany."</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc no">✕ no rows (ABAC)</span></div></div>
-        <div class="card step"><div class="row" style="flex:1"><div class="num" style="background:var(--green)">✓</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">dashboard "Energy KPIs (Governed)"</div><div class="muted" style="font-size:13px">individual data permission — runs as the viewer</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ FR+BE · same as Genie</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num" style="background:var(--green)">✓</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">dashboard "ALP Energy KPIs (Governed)"</div><div class="muted" style="font-size:13px">individual data permission — runs as the viewer</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ FR+BE · same as Genie</span></div></div>
       </div>
       <div class="card-dark callout" style="margin-top:16px">
         <span style="font-size:20px">✨</span>
