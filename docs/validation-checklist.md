@@ -16,7 +16,7 @@ Two layers: **(A)** automated metadata/evidence proofs (run as admin), and **(B)
 - [ ] Discover: parent domain + 2 subdomains exist; both tables assigned to their subdomain.
 - [ ] Shared `country_reference`: SELECT for all 3 roles; tagged into BOTH subdomains.
 - [ ] Discover Pages: 3 business-rule pages PUBLISHED on their domains; no duplicates.
-- [ ] Entitlements (least privilege): generation/heating = **Databricks SQL access**; cross-domain = **Consumer access** (`workspace-consume`).
+- [ ] Entitlements (least privilege, **three distinct personas**): generation = **Workspace access + SQL** (`workspace-access` + `databricks-sql-access` → sees Compute → Policies, cluster create only via its policy); heating = **Databricks SQL access** only; cross-domain = **Consumer access** (`workspace-consume`).
 - [ ] Ontology: sites dimension `asset_reference` has 8 rows; informational **PK/FK (RELY)** present (2 PKs, 3 FKs).
 - [ ] Ontology: `generation_daily` columns carry **comments** (self-documenting).
 - [ ] Ontology: two **certified** metric views (`generation_metrics`, `heating_metrics`) are queryable via `MEASURE()`, tagged `system.certification_status=certified`, with `SELECT` granted to the right roles.

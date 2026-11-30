@@ -23,12 +23,20 @@ ROLE_GROUPS   = ["alp_role_generation", "alp_role_heating", "alp_role_cross_doma
 PAIRS = list(zip(MEMBER_GROUPS, ROLE_GROUPS))
 CROSS_ROLE = "alp_role_cross_domain"
 
-# Least-privilege WORKSPACE entitlements per role group (SCIM values).
-# Domain roles are SQL users; the cross-domain role is a pure *consumer*
-# (AI/BI dashboards + Genie), so it gets Consumer access = "workspace-consume"
-# and uses Genie One (not the SQL editor).
+# Least-privilege WORKSPACE entitlements per role group (SCIM values) — THREE
+# DISTINCT personas, so the demo contrasts what each role can even reach:
+#   generation   = Data Science & Engineering + SQL. It is the "builder" role
+#                  (MANAGE on the pipeline/job), so it gets `workspace-access` ->
+#                  sees Compute > Policies and can create a cluster ONLY via its
+#                  own cluster policy (policy-scoped creation; no blanket
+#                  `allow-cluster-create`). It also keeps `databricks-sql-access`
+#                  so the SQL-editor ABAC row-filter scenario still works.
+#   heating      = `databricks-sql-access` only -> SQL editor + warehouses; NO
+#                  Compute page (can't see cluster policies).
+#   cross_domain = Consumer access (`workspace-consume`) -> AI/BI dashboards +
+#                  Genie One only (not even the SQL editor).
 ROLE_ENTITLEMENTS = {
-    "alp_role_generation":   ["databricks-sql-access"],
+    "alp_role_generation":   ["workspace-access", "databricks-sql-access"],
     "alp_role_heating":      ["databricks-sql-access"],
     "alp_role_cross_domain": ["workspace-consume"],
 }

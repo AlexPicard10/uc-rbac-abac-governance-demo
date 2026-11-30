@@ -175,11 +175,19 @@ python driver/90_cleanup.py --yes     # removes ONLY demo objects; leaves the ca
   One** consume the *same* certified measures, and the published dashboard feeds its queries back as
   *learned* knowledge. Because the metric views sit on the governed base tables, every KPI is enforced
   per active role (the cross-domain role's KPIs cover FR + BE only).
-- **Workspace entitlements (least privilege)** → domain roles get **Databricks SQL access**
-  (`databricks-sql-access`: SQL editor + warehouse); the cross-domain role gets **Consumer access**
-  (`workspace-consume`: AI/BI dashboards + Genie only, *no* SQL editor) — so it does its FR+BE work
-  through **Genie One**, not the SQL editor. (Entitlements are workspace surface access; they're
-  independent of the UC data grants that decide which rows/columns each role actually sees.)
+- **Workspace entitlements (least privilege)** → **three distinct personas**, so each role can reach
+  a different surface:
+  - `alp_role_generation` → **Workspace access + SQL** (`workspace-access`, `databricks-sql-access`):
+    the "builder" role (MANAGE on the pipeline/job). It sees **Compute → Policies** and can launch a
+    cluster **only via its own cluster policy** (policy-scoped — no blanket `allow-cluster-create`),
+    and still has the SQL editor for the ABAC row-filter scenario.
+  - `alp_role_heating` → **Databricks SQL access** only (`databricks-sql-access`: SQL editor +
+    warehouse; **no** Compute page).
+  - `alp_role_cross_domain` → **Consumer access** (`workspace-consume`: AI/BI dashboards + Genie only,
+    *no* SQL editor) — so it does its FR+BE work through **Genie One**, not the SQL editor.
+
+  (Entitlements are workspace *surface* access; they're independent of the UC data grants that decide
+  which rows/columns each role actually sees.)
 
 ## Limitations / honesty
 
