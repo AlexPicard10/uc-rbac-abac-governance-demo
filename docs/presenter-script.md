@@ -23,7 +23,7 @@
    SELECT country_code, count(*) FROM alp_governance_demo.generation.generation_daily GROUP BY country_code ORDER BY 1;
    ```
    → all four: FR, BE, NL, DE.
-2. **Assume role → `alp_role_generation`** (persona 1): `generation_daily` returns all four countries; `heating_consumption` → **PERMISSION_DENIED**. "Assuming a role *replaces* my permissions with the role's — I lost my admin reach."
+2. **Assume role → `alp_role_generation`** (persona 1): `generation_daily` returns all four countries; `heating_consumption` → **INSUFFICIENT_PERMISSIONS**. "Assuming a role *replaces* my permissions with the role's — I lost my admin reach."
 3. **Assume role → `alp_role_cross_domain`** (persona 3): **both** domains return — but **FR + BE only**: gen **28** / heat **18** rows. `SELECT session_user();` → `alp_role_cross_domain`.
 4. Still that role: `SELECT DISTINCT site_name …` → **`REDACTED`** (ABAC column mask), while the generation role sees real site names.
 
@@ -49,7 +49,7 @@
    **a) `alp_role_generation` → open the "ALP Generation Operations" Genie space** (domain analyst — sees all countries):
    - > "Compare the capacity factor of wind versus solar for each country."
 
-     Certified `generation_metrics`: the `Capacity Factor` measure joins `asset_reference` for nameplate capacity, split by asset type × country (`country_reference` join). All four countries; wind ≈ 55% vs solar ≈ 19%.
+     Certified `generation_metrics`: the `Capacity Factor` measure joins `asset_reference` for nameplate capacity, split by asset type × country (`country_reference` join). All four countries; wind ≈ 57% vs solar ≈ 19%.
    - > "What's the utilization by technology, and which sites fall under the 85% availability maintenance rule?"
 
      **Synonyms** (utilization → Capacity Factor, technology → asset_type) **+ the rule from the "Renewable generation metrics" Page**.
@@ -101,5 +101,5 @@ Drop the role (or a new tab as admin). Highlights of `sql/11_how_it_works.sql`:
 If compute/cost governance comes up, run `driver/60_compute_governance.py` beforehand and show:
 - **Automatic tagging** — a **compute (cluster) policy** fixes `custom_tags` on every classic cluster, and a **serverless usage policy** stamps the same tags on serverless usage; both roll up in `system.billing.usage.custom_tags` for chargeback. *(cluster policy GA; serverless usage policy Public Preview.)*
 - **Restricting serverless** — **serverless compute access control** scopes `CAN_USE` on the Default Interactive/Automated Compute to the role groups *(GA)* — the clean way to say "only these teams run serverless."
-- **Policy scoped by persona (live in the UI)** — assume **`alp_role_generation`** (the "builder": `workspace-access` + SQL) and open **Compute → Policies**: it sees **only** `ALP Governance Demo Compute - generation` and can launch a cluster *only* through it (policy-scoped — no blanket cluster-create). Contrast the other two personas: **`alp_role_heating`** (SQL only) has **no Compute page**, and **`alp_role_cross_domain`** (Consumer) has neither — proof the entitlement persona gates even *reaching* the compute surface.
+- **Persona gates the surface (live in the UI)** — as **`alp_role_generation`** (the "builder": `workspace-access` + SQL) Compute and **Jobs & Pipelines** are enabled and it manages `ALP DataEng Pipeline` / `Job`; as **`alp_role_heating`** (SQL only) Compute, Jobs & Pipelines and Visual Data Prep are **locked**; as **`alp_role_cross_domain`** (Consumer) the UI collapses to the Genie One shell. *Caveat (verified live):* this workspace is **serverless-only** — All-purpose compute and **Policies** have no UI for anyone (admin included); the per-role cluster policies exist via the API. Show **serverless compute access control** instead (admin: Compute → Serverless → Default Interactive Compute → Edit permissions → role groups = Can Use).
 - **One tag story, end to end** — the same governed tags classify **data** (ABAC), organize **Discover domains**, and attribute **compute cost**.

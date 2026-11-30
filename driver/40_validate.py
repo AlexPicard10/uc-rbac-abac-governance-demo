@@ -265,8 +265,8 @@ def main() -> int:
 These prove the live outcomes and cannot be scripted headlessly on this CLI
 (role assumption for a user is interactive). Run sql/10_persona_queries.sql
 after assuming each role. Expected:
-  alp_role_generation  : generation OK (BE/DE/FR/NL); heating -> PERMISSION_DENIED
-  alp_role_heating     : heating OK (BE/DE/FR/NL); generation -> PERMISSION_DENIED
+  alp_role_generation  : generation OK (BE/DE/FR/NL); heating -> INSUFFICIENT_PERMISSIONS
+  alp_role_heating     : heating OK (BE/DE/FR/NL); generation -> INSUFFICIENT_PERMISSIONS
   alp_role_cross_domain: both OK but FR+BE ONLY (gen 28 / heat 18); session_user() = 'alp_role_cross_domain'
 
 Genie (interactive): each domain role opens ITS space and gets an answer; the

@@ -16,7 +16,7 @@ Two layers: **(A)** automated metadata/evidence proofs (run as admin), and **(B)
 - [ ] Discover: parent domain + 2 subdomains exist; both tables assigned to their subdomain.
 - [ ] Shared `country_reference`: SELECT for all 3 roles; tagged into BOTH subdomains.
 - [ ] Discover Pages: 3 business-rule pages PUBLISHED on their domains; no duplicates.
-- [ ] Entitlements (least privilege, **three distinct personas**): generation = **Workspace access + SQL** (`workspace-access` + `databricks-sql-access` → sees Compute → Policies, cluster create only via its policy); heating = **Databricks SQL access** only; cross-domain = **Consumer access** (`workspace-consume`).
+- [ ] Entitlements (least privilege, **three distinct personas**): generation = **Workspace access + SQL** (`workspace-access` + `databricks-sql-access` → Compute + Jobs & Pipelines enabled; note: this workspace is serverless-only, so All-purpose compute/Policies have no UI for anyone); heating = **Databricks SQL access** only; cross-domain = **Consumer access** (`workspace-consume`).
 - [ ] Ontology: sites dimension `asset_reference` has 8 rows; informational **PK/FK (RELY)** present (2 PKs, 3 FKs).
 - [ ] Ontology: `generation_daily` columns carry **comments** (self-documenting).
 - [ ] Ontology: two **certified** metric views (`generation_metrics`, `heating_metrics`) are queryable via `MEASURE()`, tagged `system.certification_status=certified`, with `SELECT` granted to the right roles.
@@ -28,10 +28,10 @@ Two layers: **(A)** automated metadata/evidence proofs (run as admin), and **(B)
 |---|-----------|-------|----------|
 | 1 | `alp_role_generation` | `session_user()` | `alp_role_generation` |
 | 2 | `alp_role_generation` | count generation by country | ✅ BE, DE, FR, NL |
-| 3 | `alp_role_generation` | count heating | ❌ **PERMISSION_DENIED** |
+| 3 | `alp_role_generation` | count heating | ❌ **INSUFFICIENT_PERMISSIONS** |
 | 4 | `alp_role_heating` | `session_user()` | `alp_role_heating` |
 | 5 | `alp_role_heating` | count heating by country | ✅ BE, DE, FR, NL |
-| 6 | `alp_role_heating` | count generation | ❌ **PERMISSION_DENIED** |
+| 6 | `alp_role_heating` | count generation | ❌ **INSUFFICIENT_PERMISSIONS** |
 | 7 | `alp_role_cross_domain` | `session_user()` | `alp_role_cross_domain` ✅ confirmed |
 | 8 | `alp_role_cross_domain` | count generation by country | ✅ **FR + BE (28 rows)** |
 | 9 | `alp_role_cross_domain` | count heating by country | ✅ **FR + BE (18 rows)** |
@@ -57,7 +57,7 @@ Genie runs generated SQL as the active role, so UC grants + the ABAC filter appl
 Governed KPIs defined once, reused by the dashboard **and** Genie One.
 - [ ] Admin: open the dashboard **"ALP Energy KPIs (Governed)"** → tiles render (capacity factor, availability, generation/consumption; bars by country/segment).
 - [ ] Published with **individual data permission** (run-as-viewer): as `alp_role_cross_domain`, the dashboard tiles show **FR + BE only** (the viewer's own governed slice) — governance carries into AI/BI. A single-domain role sees only its domain; the other domain's tiles are empty (no grant on that metric view).
-- [ ] Admin or role (SQL/Genie): `SELECT \`Asset Type\`, MEASURE(\`Capacity Factor Pct\`) FROM alp_governance_demo.generation.generation_metrics GROUP BY \`Asset Type\`` → **wind ~55%, solar ~19%**.
+- [ ] Admin or role (SQL/Genie): `SELECT \`Asset Type\`, MEASURE(\`Capacity Factor Pct\`) FROM alp_governance_demo.generation.generation_metrics GROUP BY \`Asset Type\`` → **wind ~57%, solar ~19%**.
 - [ ] As `alp_role_cross_domain` in **Genie One**: "capacity factor by asset type" / "total generation by country" → answered from the **certified metric view**, **FR + BE only** (the metric view inherits the geo row filter).
 - [ ] Catalog Explorer: both metric views show a **Certified** badge (`system.certification_status=certified`).
 

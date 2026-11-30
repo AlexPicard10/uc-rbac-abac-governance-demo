@@ -27,7 +27,7 @@ DROP VIEW IF EXISTS heating.heating_metrics;
 -- ---------------------------------------------------------------------------
 -- Domain 1: renewable generation operations
 --   site/asset, country, date, generation (MWh), availability (%)
--- 8 sites across FR/BE/NL/DE x 7 days = 56 rows (FR = 14, a clean 25% subset).
+-- 8 sites across FR/BE/NL/DE x 7 sample days (spread over Q1 2025) = 56 rows (FR = 14, a clean 25% subset).
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE generation.generation_daily
 COMMENT 'SYNTHETIC renewable generation (MWh) & availability by site/country/date. Not real data.'
@@ -44,7 +44,10 @@ WITH sites AS (
     ('DE-SOL-02','Munich Solar','DE','solar')
   AS t(site_id, site_name, country_code, asset_type)
 ),
-days AS (SELECT date_add(DATE'2025-01-01', x) AS d FROM (SELECT explode(sequence(0,6)) AS x))
+-- 7 sample operating days spread across Q1 2025 (Jan 1/15, Feb 1/15, Mar 1/15/29) so every
+-- month that heating covers (Jan-Mar) also has generation — a cross-domain "by month" question
+-- then compares all three months instead of only January. Row counts unchanged (7 days/site).
+days AS (SELECT date_add(DATE'2025-01-01', x) AS d FROM (SELECT explode(array(0,14,31,45,59,73,87)) AS x))
 SELECT
   s.site_id, s.site_name, s.country_code, s.asset_type,
   d.d AS activity_date,

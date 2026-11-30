@@ -114,9 +114,9 @@ def build_dashboard_json() -> str:
         "\n",
         "Synthetic demo. Every number here comes from the **certified metric views** "
         "`generation.generation_metrics` and `heating.heating_metrics` — the same governed KPIs "
-        "**Genie One** answers from. ABAC row/column security lives on the base tables, so asking "
-        "these measures as a domain role in Genie returns only that role's entitled countries "
-        "(the cross-domain role sees FR + BE)."]}}
+        "**Genie One** answers from. ABAC row/column security lives on the base tables and this "
+        "dashboard runs **as the viewer** (individual data permission), so every tile shows only the "
+        "viewer's entitled countries — the cross-domain role sees FR + BE, here and in Genie."]}}
 
     layout = [
         _lay(header, 0, 0, 12, 3),

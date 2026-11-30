@@ -178,9 +178,11 @@ python driver/90_cleanup.py --yes     # removes ONLY demo objects; leaves the ca
 - **Workspace entitlements (least privilege)** → **three distinct personas**, so each role can reach
   a different surface:
   - `alp_role_generation` → **Workspace access + SQL** (`workspace-access`, `databricks-sql-access`):
-    the "builder" role (MANAGE on the pipeline/job). It sees **Compute → Policies** and can launch a
-    cluster **only via its own cluster policy** (policy-scoped — no blanket `allow-cluster-create`),
-    and still has the SQL editor for the ABAC row-filter scenario.
+    the "builder" role (MANAGE on the pipeline/job). It can open **Compute** and **Jobs & Pipelines**
+    (no blanket `allow-cluster-create`) and still has the SQL editor for the ABAC row-filter scenario.
+    *Note:* the reference workspace is **serverless-only**, so All-purpose compute and **Policies** have
+    no UI there (for anyone, admin included); the per-role cluster policies exist via the API, and the
+    live compute shot is serverless compute access control (CAN_USE for the role groups).
   - `alp_role_heating` → **Databricks SQL access** only (`databricks-sql-access`: SQL editor +
     warehouse; **no** Compute page).
   - `alp_role_cross_domain` → **Consumer access** (`workspace-consume`: AI/BI dashboards + Genie only,

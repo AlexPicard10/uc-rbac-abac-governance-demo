@@ -25,7 +25,7 @@ GROUP BY country_code ORDER BY country_code;        -- expect: BE, DE, FR, NL
 -- The domain owner sees real site names (the column mask does not redact this role):
 SELECT DISTINCT site_name FROM alp_governance_demo.generation.generation_daily ORDER BY 1;  -- expect: real names
 
--- ❌ Domain 2 is denied (run separately — expect PERMISSION_DENIED):
+-- ❌ Domain 2 is denied (run separately — expect INSUFFICIENT_PERMISSIONS):
 SELECT count(*) FROM alp_governance_demo.heating.heating_consumption;
 
 
@@ -38,7 +38,7 @@ SELECT country_code, count(*) AS rows, round(sum(consumption_mwh),1) AS total_mw
 FROM alp_governance_demo.heating.heating_consumption
 GROUP BY country_code ORDER BY country_code;        -- expect: BE, DE, FR, NL
 
--- ❌ Domain 1 is denied (run separately — expect PERMISSION_DENIED):
+-- ❌ Domain 1 is denied (run separately — expect INSUFFICIENT_PERMISSIONS):
 SELECT count(*) FROM alp_governance_demo.generation.generation_daily;
 
 

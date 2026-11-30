@@ -16,7 +16,12 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
   3. **Catalog → `alp_governance_demo`** (Catalog Explorer)
   4. **Discover → Browse by domain**
   5. Published dashboard **"ALP Energy KPIs (Governed)"**
-  6. **Compute → Policies** and **Workflows (Jobs/Pipelines)**
+  6. **Jobs & Pipelines** and (as admin) **Compute → Serverless**
+- [ ] **Switch roles ONLY with the top-right switcher.** The active role lives in the URL's `aid=` parameter — pasting/bookmarking a URL without it **silently drops you back to admin** (a dashboard then shows all four countries). After each switch, glance at the name under the workspace.
+- [ ] **Open a NEW query tab after each role switch** (SQL Editor → **+** → Query). A query saved under another identity shows *"You need Databricks workspace access to view this query"* for the SQL-only role.
+- [ ] **Delete earlier Genie One chats** for `alp_role_cross_domain` (left nav → Chats) — Genie One remembers past chats and otherwise opens with *"From the prior conversation…"*.
+- [ ] **Refresh the dashboard** (⟳ top-right) as the cross-domain role after any data rebuild — published tiles are cached and can show stale totals.
+- [ ] **Run SQL one statement at a time** (⌘↵ runs the statement under the cursor; a multi-statement paste may only run one, and a failing statement hides the earlier results).
 - [ ] **Capture hygiene:** 1920×1080, browser zoom ~110 %, hide the bookmarks bar, close unrelated tabs, put the role switcher in frame on every SQL/Genie shot.
 - [ ] **ABAC-in-SQL decision (Scene 4):** `alp_role_cross_domain` is **Consumer access** → *no SQL editor*. Default path shows its proof in **Genie One** (honest, no changes). If you want the crisp `28/18` + `REDACTED` in the SQL editor instead, temporarily grant it SQL access **before recording** and revert after:
   ```sql
@@ -63,11 +68,11 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
   GROUP BY country_code ORDER BY country_code;           -- expect: BE, DE, FR, NL
   ```
   ```sql
-  SELECT count(*) FROM alp_governance_demo.heating.heating_consumption;   -- expect: PERMISSION_DENIED
+  SELECT count(*) FROM alp_governance_demo.heating.heating_consumption;   -- expect: INSUFFICIENT_PERMISSIONS
   ```
-- **EXPECT:** `acting_as = alp_role_generation`; generation → all four countries; heating → **PERMISSION_DENIED**.
+- **EXPECT:** `acting_as = alp_role_generation`; generation → all four countries; heating → **INSUFFICIENT_PERMISSIONS**.
 - **SAY:** *"I assumed a role and my identity is now the role itself. I still see my whole domain — all four countries — but the other domain is denied. Assuming a role **replaced** my permissions; I lost my admin reach."*
-- **FRAME:** make the `session_user()` result and the red PERMISSION_DENIED both visible (two separate result shots are fine).
+- **FRAME:** make the `session_user()` result and the red INSUFFICIENT_PERMISSIONS both visible (two separate result shots are fine).
 
 ---
 
@@ -81,9 +86,9 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
   GROUP BY country_code ORDER BY country_code;           -- expect: BE, DE, FR, NL
   ```
   ```sql
-  SELECT count(*) FROM alp_governance_demo.generation.generation_daily;  -- expect: PERMISSION_DENIED
+  SELECT count(*) FROM alp_governance_demo.generation.generation_daily;  -- expect: INSUFFICIENT_PERMISSIONS
   ```
-- **EXPECT:** heating → all four; generation → **PERMISSION_DENIED** (the exact inverse of Scene 2).
+- **EXPECT:** heating → all four; generation → **INSUFFICIENT_PERMISSIONS** (the exact inverse of Scene 2).
 - **SAY:** *"Same model, mirror image: the heating role owns heating and is denied generation. Domain isolation, enforced by Unity Catalog."*
 
 ---
@@ -118,7 +123,7 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
 
 - **DO (a) generation analyst:** Assume `alp_role_generation` → open **"ALP Generation Operations"** Genie space.
   - `Compare the capacity factor of wind versus solar for each country.`
-    → **EXPECT:** all four countries; wind ≈ 55 % vs solar ≈ 19 % (certified `generation_metrics`, joined to `asset_reference`).
+    → **EXPECT:** all four countries; wind ≈ 57 % vs solar ≈ 19 % (certified `generation_metrics`, joined to `asset_reference`).
   - `What's the utilization by technology, and which sites fall under the 85% availability maintenance rule?`
     → **EXPECT:** utilization → Capacity Factor (synonym), plus the maintenance rule from the governed **Page**.
 - **DO (b) heating analyst:** Assume `alp_role_heating` → open **"ALP District Heating"** Genie space.
@@ -132,13 +137,17 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
 
 ## Scene 6 · Compute & pipeline governance — persona gates the surface (60s)  ⭐ new
 
-- **DO (a) as `alp_role_generation`** (the "builder" — Workspace access): open **Compute → Policies**.
-  - **EXPECT:** it sees **only** `ALP Governance Demo Compute - generation`. Start **Create compute** → the **Policy** dropdown offers only that policy (policy-scoped creation; no blanket cluster-create). The policy fixes `alp_role=generation` + cost tags.
-- **DO (b) switch to `alp_role_heating`:** click **Compute** in the left nav.
-  - **EXPECT:** **no Compute page** — a SQL-only persona can't even reach it. (Cross-domain Consumer: neither.) *"The entitlement persona gates whether you can even see compute."*
-- **DO (c) Workflows:** open the **`ALP DataEng Pipeline`** / **`ALP DataEng Job`** → **Permissions**.
+> **Verified live 2026-11-30:** this workspace is **serverless-only** — for *everyone, admin included*, Compute shows only **Serverless / SQL warehouses / Apps / Lakebase**, and All-purpose compute + **Policies** redirect to SQL warehouses. The per-role cluster policies exist (API, validated by `driver/40`) but have **no UI here**. The compute-governance shot is therefore **serverless compute access control** (DO d). On a workspace with classic compute, Compute → Policies would show the three per-role policies.
+
+- **DO (a) as `alp_role_generation`** (the "builder" — Workspace access + SQL): look at the **left nav**, then open **Jobs & Pipelines**.
+  - **EXPECT:** Compute and Jobs & Pipelines are **enabled**; the list shows **`ALP DataEng Job`** and **`ALP DataEng Pipeline`** (this role holds CAN_MANAGE on both).
+- **DO (b) switch to `alp_role_heating`** (SQL only) — look at the **left nav**.
+  - **EXPECT:** **Compute, Jobs & Pipelines and Visual Data Prep are greyed out with a lock** — a SQL-only persona can't open them. Switch to **`alp_role_cross_domain`** (Consumer): the whole UI collapses to the **Genie One** shell (New chat / Library / Agents / Discover). *"The entitlement persona gates which surfaces you can even reach."*
+- **DO (c) back as admin:** open **`ALP DataEng Pipeline`** / **`ALP DataEng Job`** → **Permissions**.
   - **EXPECT:** per-role RBAC — generation **CAN_MANAGE**, heating **CAN_RUN** (job: CAN_MANAGE_RUN), cross-domain **CAN_VIEW**. The pipeline's derived table `dataeng.alp_generation_rollup` has 8 rows.
-- **SAY:** *"The same role model governs compute and pipelines, not just tables. The builder role can create clusters — but only under its own policy — and manage the pipeline; the analyst can run it; the consumer can only view it."*
+- **DO (d) still admin:** **Compute → Serverless → Default Interactive Compute → Actions → Edit permissions** → **Cancel** (don't save).
+  - **EXPECT:** `alp_role_generation` / `alp_role_heating` / `alp_role_cross_domain` = **Can Use** (All workspace users also Can Use unless `DEMO_RESTRICT_SERVERLESS=1`).
+- **SAY:** *"The same role model governs pipelines and compute, not just tables. The persona decides which surfaces a role can reach; the builder manages the pipeline, the analyst can run it, the consumer can only view it — and who may run serverless at all is a CAN_USE grant to the same role groups."*
 - **(optional) billing attribution — as admin:**
   ```sql
   SELECT custom_tags.alp_role, sku_name, round(sum(usage_quantity),2) AS qty

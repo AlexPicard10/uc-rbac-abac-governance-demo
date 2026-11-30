@@ -27,12 +27,14 @@ CROSS_ROLE = "alp_role_cross_domain"
 # DISTINCT personas, so the demo contrasts what each role can even reach:
 #   generation   = Data Science & Engineering + SQL. It is the "builder" role
 #                  (MANAGE on the pipeline/job), so it gets `workspace-access` ->
-#                  sees Compute > Policies and can create a cluster ONLY via its
-#                  own cluster policy (policy-scoped creation; no blanket
+#                  Compute + Jobs & Pipelines are enabled (no blanket
 #                  `allow-cluster-create`). It also keeps `databricks-sql-access`
 #                  so the SQL-editor ABAC row-filter scenario still works.
-#   heating      = `databricks-sql-access` only -> SQL editor + warehouses; NO
-#                  Compute page (can't see cluster policies).
+#                  NOTE (verified live): the reference workspace is serverless-only,
+#                  so All-purpose compute + Policies have no UI for anyone (admin
+#                  included); the per-role cluster policies exist via the API only.
+#   heating      = `databricks-sql-access` only -> SQL editor + warehouses;
+#                  Compute / Jobs & Pipelines are locked in the nav.
 #   cross_domain = Consumer access (`workspace-consume`) -> AI/BI dashboards +
 #                  Genie One only (not even the SQL editor).
 ROLE_ENTITLEMENTS = {
