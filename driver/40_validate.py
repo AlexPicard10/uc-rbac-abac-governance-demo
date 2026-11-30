@@ -69,10 +69,20 @@ def main() -> int:
     owner = rows[0][0] if ok and rows else ""
     check("catalog not owned by _workspace_admins_ system group (hidden from workspace admins)",
           bool(owner) and not owner.startswith("_workspace_admins_"), owner)
-    # entitlement-table self row-filter (defense-in-depth): the self-filter UDF is present
-    ok, rows = C.run_sql(w, "SELECT 1 FROM information_schema.routines WHERE routine_schema='gov' "
-                            "AND routine_name='entitlement_self_filter'", wid)
-    check("entitlement table self-filter present (defense-in-depth)", ok and len(rows) > 0)
+    # entitlement table is protected by LEAST PRIVILEGE (roles have no grant on it; they
+    # reach it only via the definer-rights filter) — NOT by a row filter. It must carry NO
+    # row filter: the geo filter READS it, so giving it RLS makes a nested chain
+    # (generation_daily filter -> reads role_country_entitlements filter) that UC rejects for
+    # the 3 targeted roles (UNSUPPORTED_NESTED_ROW_OR_COLUMN_ACCESS_POLICY, 0A000) — breaking
+    # every role's SELECT. Invisible to an admin query, so guard it here explicitly.
+    ok, rows = C.run_sql(w, f"SELECT filter_name FROM {C.CATALOG}.information_schema.row_filters "
+                            "WHERE table_schema='gov' AND table_name='role_country_entitlements'", wid)
+    check("entitlement table has NO row filter (avoids unsupported nested RLS)",
+          ok and len(rows) == 0, "" if (ok and len(rows) == 0) else str(rows))
+    ok, rows = C.run_sql(w, f"SHOW GRANTS ON TABLE {C.CATALOG}.{C.ENTITLEMENT_TABLE}", wid)
+    role_grants = {(r[0], r[1]) for r in rows if r[0] in C.ROLE_GROUPS} if ok else set()
+    check("entitlement table not granted to role groups (reached only via definer-rights filter)",
+          ok and not role_grants, str(sorted(role_grants)))
 
     print("== Grants (least privilege) ==")
     def grantees(table):

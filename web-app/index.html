@@ -118,7 +118,7 @@
       </a>
       <nav class="navlinks">
         <a href="#domains">Two domains</a><a href="#rbac">RBAC</a><a href="#abac">ABAC</a>
-        <a href="#genie">Genie &amp; Discover</a><a href="#ontology">Ontology</a><a href="#scenario-gov">Demos</a>
+        <a href="#genie">Genie &amp; Discover</a><a href="#ontology">Ontology</a><a href="#beyond">Compute &amp; DataEng</a><a href="#scenario-gov">Demos</a>
       </nav>
       <a class="btn" href="#recap">Takeaway</a>
     </div>
@@ -136,6 +136,8 @@
         <span class="pill">Genie respects it</span>
         <span class="pill-g">Discover respects it</span>
         <span class="pill-g">Ontology · governed KPIs</span>
+        <span class="pill">💸 Compute cost by role</span>
+        <span class="pill-m">⚙️ Pipeline + Job RBAC</span>
       </div>
       <div class="grid g4" style="margin-top:40px">
         <div class="card stat"><div class="ic">🗂️</div><div class="v">2</div><div class="l">synthetic domains</div></div>
@@ -341,9 +343,57 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
       </div>
     </div></section>
 
-    <!-- 7 · DEMO 1 · GOVERNANCE (Tell / Show / Tell) -->
+    <!-- 7 · BEYOND DATA · COMPUTE + DATA ENGINEERING -->
+    <section class="slide" id="beyond"><div class="inner">
+      <div class="kicker"><span class="n">06</span><span class="ln"></span><span>Beyond data · compute &amp; pipelines</span></div>
+      <h2>Govern the <span class="grad">compute</span> and the <span class="grad-m">pipeline</span>, too</h2>
+      <p class="sub">The same assumable roles reach past <i>who sees which rows</i>: they attribute <b>compute cost per role</b> and decide <b>who can view, run or manage</b> a Lakeflow pipeline &amp; job — one identity model, end to end.</p>
+      <div class="grid g2" style="margin-top:28px;align-items:stretch">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="card" style="border:1px solid rgba(0,189,255,.3)">
+            <div class="row"><div class="ic">💸</div><div><div style="font-family:'Plus Jakarta Sans';font-weight:700;color:var(--navy)">Compute cost, per role</div><span class="pill" style="margin-top:4px">GA · cluster policies</span></div></div>
+            <ul class="muted" style="margin-top:14px;list-style:none;display:flex;flex-direction:column;gap:9px;font-size:14px">
+              <li>🏷️ Each role has its own <b style="color:var(--navy)">cluster policy</b> that <b>forces</b> a fixed <span class="mono">alp_role=&lt;role&gt;</span> tag on every cluster.</li>
+              <li>⚡ Serverless usage is stamped the same way (budget policy).</li>
+              <li>📊 Spend then <b style="color:var(--navy)">splits per role</b> in <span class="mono">system.billing.usage</span> — no manual tagging.</li>
+            </ul>
+          </div>
+          <div class="card-dark" style="padding:0;overflow:hidden">
+            <div class="codehead"><span class="d"></span><span class="d"></span><span class="d"></span>&nbsp;cost attribution</div>
+<pre><span style="color:var(--coral)">-- DBUs by role, straight from billing</span>
+SELECT <span style="color:var(--glow)">custom_tags.alp_role</span>,
+       sku_name, SUM(usage_quantity) AS dbus
+FROM system.billing.usage
+WHERE custom_tags.alp_cost_center
+      = 'alp-governance-demo'
+GROUP BY 1, 2 ORDER BY 3 DESC;</pre>
+          </div>
+        </div>
+        <div class="card" style="border:1px solid rgba(229,0,91,.25)">
+          <div class="row"><div class="ic">⚙️</div><div><div style="font-family:'Plus Jakarta Sans';font-weight:700;color:var(--navy)">Pipeline &amp; Job RBAC</div><span class="pill-m" style="margin-top:4px">Lakeflow · data engineering</span></div></div>
+          <p class="muted" style="margin-top:12px;font-size:13.5px">A serverless <b style="color:var(--navy)">Lakeflow pipeline</b> builds a governed rollup <span class="mono">dataeng.alp_generation_rollup</span>; a <b style="color:var(--navy)">Job</b> orchestrates it. Each role gets a different right — least privilege on the workflow itself.</p>
+          <div style="margin-top:16px;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;align-items:center">
+            <div></div>
+            <div class="mono" style="border:none;background:none;padding:0;text-align:center;color:rgba(0,30,98,.55)">Pipeline</div>
+            <div class="mono" style="border:none;background:none;padding:0;text-align:center;color:rgba(0,30,98,.55)">Job</div>
+            <div class="mono" style="width:100%">🔑 generation</div>
+            <span class="oc ok" style="display:flex;justify-content:center">MANAGE</span>
+            <span class="oc ok" style="display:flex;justify-content:center">MANAGE</span>
+            <div class="mono" style="width:100%">🔑 heating</div>
+            <span class="oc" style="display:flex;justify-content:center;border:1px solid rgba(0,189,255,.35);background:rgba(0,189,255,.08);color:var(--deep)">RUN</span>
+            <span class="oc" style="display:flex;justify-content:center;border:1px solid rgba(0,189,255,.35);background:rgba(0,189,255,.08);color:var(--deep)">RUN</span>
+            <div class="mono" style="width:100%">🔑 cross_domain</div>
+            <span class="oc" style="display:flex;justify-content:center;border:1px solid rgba(0,30,98,.15);background:rgba(0,30,98,.04);color:rgba(0,30,98,.6)">VIEW</span>
+            <span class="oc" style="display:flex;justify-content:center;border:1px solid rgba(0,30,98,.15);background:rgba(0,30,98,.04);color:rgba(0,30,98,.6)">VIEW</span>
+          </div>
+          <p class="muted" style="margin-top:14px;font-size:13px">The rollup reads the <b style="color:var(--navy)">governed</b> base table, so the derived data inherits the same ABAC — governance follows the data into the pipeline.</p>
+        </div>
+      </div>
+    </div></section>
+
+    <!-- 8 · DEMO 1 · GOVERNANCE (Tell / Show / Tell) -->
     <section class="slide" id="scenario-gov"><div class="inner">
-      <div class="kicker"><span class="n">06</span><span class="ln"></span><span>Demo 1 · Governance (RBAC + ABAC)</span></div>
+      <div class="kicker"><span class="n">07</span><span class="ln"></span><span>Demo 1 · Governance (RBAC + ABAC)</span></div>
       <h2>Switch role, watch access <span class="grad">change</span></h2>
       <div class="card" style="margin-top:18px;border-left:4px solid var(--blue)">
         <span class="pill">① Tell — what we'll show</span>
@@ -364,7 +414,7 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
 
     <!-- 8 · DEMO 2 · DISCOVER + GENIE ONE (Tell / Show / Tell) -->
     <section class="slide" id="scenario-discover"><div class="inner">
-      <div class="kicker"><span class="n">07</span><span class="ln"></span><span>Demo 2 · Discover Pages + Genie One</span></div>
+      <div class="kicker"><span class="n">08</span><span class="ln"></span><span>Demo 2 · Discover Pages + Genie One</span></div>
       <h2>Find it by business area, <span class="grad-g">just ask</span></h2>
       <div class="card" style="margin-top:18px;border-left:4px solid var(--green)">
         <span class="pill-g">① Tell — what we'll show</span>
@@ -404,7 +454,28 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
       </div>
     </div></section>
 
-    <!-- 7 · RECAP -->
+    <!-- 10 · DEMO 3 · COMPUTE + PIPELINE RBAC (Tell / Show / Tell) -->
+    <section class="slide" id="scenario-compute"><div class="inner">
+      <div class="kicker"><span class="n">09</span><span class="ln"></span><span>Demo 3 · Compute cost &amp; pipeline RBAC</span></div>
+      <h2>One model — from rows to <span class="grad">cost</span> &amp; <span class="grad-m">workflows</span></h2>
+      <div class="card" style="margin-top:18px;border-left:4px solid var(--blue)">
+        <span class="pill">① Tell — what we'll show</span>
+        <p class="muted" style="margin-top:10px">The <b style="color:var(--navy)">same role</b> that decides which rows you see also decides <b>how compute cost is attributed</b> and <b>who can run the pipeline</b>. I'll show spend tagged by role in billing, then the differentiated rights on the pipeline &amp; job.</p>
+      </div>
+      <div style="margin-top:14px"><span class="pill-m">② Show — live on Databricks</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+        <div class="card step"><div class="row" style="flex:1"><div class="num">1</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">Compute → Policies</div><div class="muted" style="font-size:13px">three policies, one per role — each forces <span class="mono">alp_role</span></div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ clusters auto-tagged</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num">2</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">system.billing.usage · group by alp_role</div><div class="muted" style="font-size:13px">spend attributed per role — zero manual tagging</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ split by role</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num">3</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">as alp_role_cross_domain → open the pipeline</div><div class="muted" style="font-size:13px">sees runs &amp; lineage, but the editor is locked</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc no">✕ can't edit · VIEW</span></div></div>
+        <div class="card step"><div class="row" style="flex:1"><div class="num">4</div><div><div class="mono" style="border:none;background:none;padding:0;font-weight:600;color:var(--deep)">as alp_role_generation → same pipeline &amp; job</div><div class="muted" style="font-size:13px">edit the pipeline, trigger a run</div></div></div><div class="chips" style="margin:0;justify-content:flex-end"><span class="oc ok">✓ full control · MANAGE</span></div></div>
+      </div>
+      <div class="card-dark callout" style="margin-top:16px">
+        <span style="font-size:20px">✅</span>
+        <p style="font-size:14px;line-height:1.6;color:rgba(255,255,255,.85)"><b style="color:#fff">③ Tell — the result.</b> The assumable-role model reaches end to end — <b style="color:#fff">data</b> (rows &amp; columns), <b style="color:#fff">cost</b> (<span style="color:var(--glow)">per-role attribution</span> in billing), and <b style="color:#fff">workflows</b> (least-privilege on pipeline &amp; job). One model to govern, nothing bolted on.</p>
+      </div>
+    </div></section>
+
+    <!-- 11 · RECAP -->
     <section class="slide" id="recap"><div class="inner">
       <div class="card-dark">
         <div class="kicker" style="color:var(--glow)"><img src="favicon.svg" width="20" height="20" alt=""/>&nbsp;Takeaway</div>
@@ -412,7 +483,8 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
         <div style="margin-top:20px;display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:rgba(255,255,255,.8)">
           <span>🔑 Assume a role → active access context</span>
           <span>🔎 Tag-driven ABAC → FR + BE rows</span>
-          <span>🧭 Same tags → compute cost attribution (optional module)</span>
+          <span>💸 Same roles → per-role compute cost attribution</span>
+          <span>⚙️ Pipeline &amp; Job → per-role MANAGE / RUN / VIEW</span>
         </div>
         <p style="margin-top:22px;font-family:'Plus Jakarta Sans';font-weight:600;font-size:18px;color:rgba(255,255,255,.9)">Grant once · enforced everywhere · provable in SQL.</p>
       </div>
@@ -443,14 +515,14 @@ GROUP BY `Asset Type`;  <span style="color:var(--coral)">-- wind ~55% · solar ~
   </div></div>
 
 <script>
-  var runsteps =['scripts/setup_profiles.sh — workspace + account OAuth','driver/00_preflight.py — read-only checks','driver/10_identity_setup.py — groups + ASSUME + entitlements','driver/20_governance.py — data + ABAC + ontology (metric views)','driver/30_genie_space.py — domain Genie spaces + metric views','driver/35_discover_domains.py — domains, shared asset, Pages','driver/50_dashboard.py — AI/BI dashboard on the metric views','driver/60_compute_governance.py — (optional) compute policy + serverless usage + access control','driver/40_validate.py — metadata checks + runbook'];
+  var runsteps =['scripts/setup_profiles.sh — workspace + account OAuth','driver/00_preflight.py — read-only checks','driver/10_identity_setup.py — groups + ASSUME + entitlements','driver/20_governance.py — data + ABAC + ontology (metric views)','driver/30_genie_space.py — domain Genie spaces + metric views','driver/35_discover_domains.py — domains, shared asset, Pages','driver/50_dashboard.py — AI/BI dashboard on the metric views','driver/60_compute_governance.py — (optional) per-role compute policies + serverless usage + access control','driver/70_dataeng_assets.py — (optional) Lakeflow pipeline + Job with per-role RBAC','driver/40_validate.py — metadata checks + runbook'];
   document.getElementById('runsteps').innerHTML = runsteps.map(function(s,i){
     return '<li style="display:flex;gap:8px;font-family:\'JetBrains Mono\';font-size:12px;color:rgba(0,30,98,.75)"><span style="color:var(--magenta)">'+String(i+1).padStart(2,'0')+'</span><span>'+s+'</span></li>';
   }).join('');
 
   var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
   var ids = slides.map(function(s){return s.id;});
-  var labels = ['Intro','Two domains','RBAC','ABAC','Genie & Discover','Ontology','Demo · Governance','Demo · Discover + Genie','Takeaway'];
+  var labels = ['Intro','Two domains','RBAC','ABAC','Genie & Discover','Ontology','Compute & DataEng','Demo · Governance','Demo · Discover + Genie','Demo · Compute + Pipeline','Takeaway'];
   var active = Math.max(0, ids.indexOf(location.hash.slice(1)));
   var pips = document.getElementById('pips');
   pips.innerHTML = slides.map(function(_,i){return '<button class="pip" data-i="'+i+'"></button>';}).join('');

@@ -66,20 +66,23 @@ INSERT INTO gov.role_country_entitlements VALUES
   ('alp_role_cross_domain', 'FR'),    -- cross-domain: France
   ('alp_role_cross_domain', 'BE');    -- cross-domain: Belgium
 
--- 3c) DEFENSE-IN-DEPTH on the entitlement table itself (the table that drives ABAC).
---     Each of the 3 roles may see ONLY ITS OWN row; the presenter/admin (not a role)
---     still sees all rows (so the "add/remove a row to change access" story + the
---     validator keep working). The geo row-filter UDF below only ever looks up the
---     CURRENT role's own rows (WHERE role_name = session_user()), so this self-filter
---     never starves it. SET ROW FILTER is idempotent; CREATE OR REPLACE TABLE above
---     tolerates an attached filter on re-run.
-CREATE OR REPLACE FUNCTION gov.entitlement_self_filter(rn STRING)
-RETURNS BOOLEAN
-COMMENT 'Row filter: each role sees only its own entitlement row; presenter/admin (not a role) sees all; geo-filter definer lookup is unaffected'
-RETURN rn = session_user()
-    OR session_user() NOT IN ('alp_role_generation', 'alp_role_heating', 'alp_role_cross_domain');
-
-ALTER TABLE gov.role_country_entitlements SET ROW FILTER gov.entitlement_self_filter ON (role_name);
+-- 3c) PROTECTING THE ENTITLEMENT TABLE — by LEAST PRIVILEGE, not by a row filter.
+--     The 3 role groups are never granted USE SCHEMA on `gov` nor SELECT on this
+--     table (see step 3 — only generation/heating/shared are granted). So a role
+--     CANNOT read it directly; it is reached ONLY through the definer-rights
+--     row-filter UDF below (step 4), which runs as the function owner. That is the
+--     correct, supported protection for the table that drives ABAC.
+--
+--     *** DO NOT put a row filter or column mask on gov.role_country_entitlements. ***
+--     The geo row filter (step 4) READS this table, so giving this table its OWN
+--     row-level security creates a NESTED RLS chain:
+--        generation_daily (row filter) -> country_entitlement_filter
+--                                       -> role_country_entitlements (row filter)
+--     Unity Catalog rejects that at query time for the 3 targeted roles with
+--     UNSUPPORTED_NESTED_ROW_OR_COLUMN_ACCESS_POLICY (SQLSTATE 0A000) — which breaks
+--     EVERY role's SELECT on the governed tables. It does NOT surface for an admin /
+--     non-targeted user (the outer policy only applies to the 3 roles), so this must
+--     be validated as one of the roles in the UI, not as the deployer.
 
 -- IMPORTANT (definer-context access): the row-filter UDF below reads THIS table under
 -- the function OWNER's rights. The owner needs an EXPLICIT `USE CATALOG` on this catalog
