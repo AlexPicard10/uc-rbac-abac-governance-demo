@@ -137,7 +137,7 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
 
 ## Scene 6 · Compute & pipeline governance — persona gates the surface (60s)  ⭐ new
 
-> **Verified live 2026-11-30:** this workspace is **serverless-only** — for *everyone, admin included*, Compute shows only **Serverless / SQL warehouses / Apps / Lakebase**, and All-purpose compute + **Policies** redirect to SQL warehouses. The per-role cluster policies exist (API, validated by `driver/40`) but have **no UI here**. The compute-governance shot is therefore **serverless compute access control** (DO d). On a workspace with classic compute, Compute → Policies would show the three per-role policies.
+> **Verified live 2026-11-30 / 12-01:** this workspace is **serverless-only** — for *everyone, admin included*, All-purpose compute + **Cluster Policies** have no UI (the per-role cluster policies exist via the API only). The serverless equivalents ARE shown: **rate-limited serverless compute per role** (DO d) and **serverless usage policies per role** (DO e).
 
 - **DO (a) as `alp_role_generation`** (the "builder" — Workspace access + SQL): look at the **left nav**, then open **Jobs & Pipelines**.
   - **EXPECT:** Compute and Jobs & Pipelines are **enabled**; the list shows **`ALP DataEng Job`** and **`ALP DataEng Pipeline`** (this role holds CAN_MANAGE on both).
@@ -145,9 +145,13 @@ All data is synthetic. Everything shown is GA. The one identity move the whole d
   - **EXPECT:** **Compute, Jobs & Pipelines and Visual Data Prep are greyed out with a lock** — a SQL-only persona can't open them. Switch to **`alp_role_cross_domain`** (Consumer): the whole UI collapses to the **Genie One** shell (New chat / Library / Agents / Discover). *"The entitlement persona gates which surfaces you can even reach."*
 - **DO (c) back as admin:** open **`ALP DataEng Pipeline`** / **`ALP DataEng Job`** → **Permissions**.
   - **EXPECT:** per-role RBAC — generation **CAN_MANAGE**, heating **CAN_RUN** (job: CAN_MANAGE_RUN), cross-domain **CAN_VIEW**. The pipeline's derived table `dataeng.alp_generation_rollup` has 8 rows.
-- **DO (d) still admin:** **Compute → Serverless → Default Interactive Compute → Actions → Edit permissions** → **Cancel** (don't save).
-  - **EXPECT:** `alp_role_generation` / `alp_role_heating` / `alp_role_cross_domain` = **Can Use** (All workspace users also Can Use unless `DEMO_RESTRICT_SERVERLESS=1`).
-- **SAY:** *"The same role model governs pipelines and compute, not just tables. The persona decides which surfaces a role can reach; the builder manages the pipeline, the analyst can run it, the consumer can only view it — and who may run serverless at all is a CAN_USE grant to the same role groups."*
+- **DO (d) still admin — limits per population:** **Compute → Serverless**.
+  - **EXPECT:** `ALP Serverless - generation (Medium)` and `ALP Serverless - heating (Small)` (rate-limited, ~120 / ~60 DBU/h per workload). Open each → **Actions → Edit permissions** → only its role has **Can Use** → **Cancel**. Open **Default Automated Compute** → permissions: **admins only** (All Users removed — roles *must* run on their capped object); **Default Interactive Compute** → `alp_role_generation` only.
+- **DO (e) admin — attribution per population:** **Settings → Compute → Serverless usage policies → Manage** → filter `ALP Governance Demo Serverless` → open `- generation` → **Tags** (`alp_role=generation`, `alp_cost_center`, `alp_managed_by`) → **Permissions**: `alp_role_generation` = User. Then **Jobs & Pipelines → ALP DataEng Pipeline → Settings**: compute = `ALP Serverless - generation (Medium)`, usage policy = `… - generation`.
+- **DO (f) account console → Usage → Budgets** → search `ALP Governance Demo Budget` → open `- heating`.
+  - **EXPECT:** threshold **$50/month**, **Email** when exhausted, workspace `alp-governance-demo`, tag `alp_role: heating`.
+  - **(optional) billing** — after the job has run (billing lands with a few hours' delay): the attribution query below returns `alp_role = generation`.
+- **SAY:** *"The same role model governs pipelines and compute, not just tables. Each population gets a serverless ceiling — generation Medium, heating Small — and can't fall back to the uncapped default. Every workload is auto-tagged with its role, so cost splits by population in the billing tables. What there isn't, natively, is a hard dollar cap per group: budgets alert, rate limits cap each workload."*
 - **(optional) billing attribution — as admin:**
   ```sql
   SELECT custom_tags.alp_role, sku_name, round(sum(usage_quantity),2) AS qty

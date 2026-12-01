@@ -8,17 +8,22 @@ that role group only — so system.billing.usage.custom_tags can split spend by 
       common tags + alp_role=<role> on CLASSIC compute, so every cluster a role creates
       is auto-tagged for that role (+ cost guardrails). CAN_USE is granted to the matching
       role group ONLY.
-  (b) Serverless usage/budget policies [Preview] — ONE per role group, stamping the same
-      per-role tags onto SERVERLESS usage (notebooks/jobs/pipelines/apps). Degrades
-      gracefully if the preview/permission isn't available on the account.
-  (c) Serverless compute access control [GA]    — grants the role groups CAN_USE on the
-      built-in Default Interactive / Default Automated Compute. ADDITIVE by default (All
-      Users left intact). Set DEMO_RESTRICT_SERVERLESS=1 to tighten to the role groups + you.
-      (This is access control, not tagging — the Default serverless compute is shared, so
-      serverless per-role *tagging* comes from the budget policies in (b).)
+  (b) Serverless usage policies [Preview] — ONE per role group, ASSIGNED to that role
+      (roles/budgetPolicy.user), stamping the per-role tags onto SERVERLESS usage
+      (notebooks/jobs/pipelines/apps/serving). TAGGING / attribution only — not a cap.
+  (c) Serverless LIMITS per role:
+      - rate-limited automated compute [Beta] — one admin-sized object per role
+        (generation=Medium ~120 DBU/h, heating=Small ~60 DBU/h per workload), CAN_USE to
+        that role only. Created in the UI (no SDK create); found here by name.
+      - access control [GA] — the UNCAPPED defaults are gated: Default Automated = admins
+        only (roles must use their capped object); Default Interactive = generation only.
+        All Users removed. Set DEMO_SERVERLESS_OPEN=1 to leave the defaults open.
+  (d) The generation-owned DataEng pipeline/job run on generation's cap + usage policy.
+  No native per-group $ cap exists for compute: budgets ALERT (account console), they
+  don't block; rate limits are per workload, not aggregate.
 
 Run:  python driver/60_compute_governance.py
-Env:  DEMO_RESTRICT_SERVERLESS=1   restrict Default serverless compute to role groups + current user
+Env:  DEMO_SERVERLESS_OPEN=1   keep Default serverless compute open to All Users
 """
 from __future__ import annotations
 import json, os, sys, uuid
@@ -69,89 +74,150 @@ def ensure_cluster_policies(w) -> None:
             print(f"    set_permissions WARN: {repr(e)[:120]}")
 
 
-# (b) Serverless usage / budget policies — one per role (Public Preview) ------
-def ensure_serverless_usage_policies(a, w) -> None:
-    acc = a.config.account_id
-    base = f"/api/2.1/accounts/{acc}/budget-policies"
+# (b) Serverless usage policies — one per role, assigned to that role (Public Preview)
+#     Tags every serverless workload of the role (notebooks/jobs/pipelines/apps/serving)
+#     with alp_role=<role> -> per-role cost attribution in system.billing.usage.
+#     A role assigned exactly ONE policy gets it applied automatically.
+def ensure_serverless_usage_policies(a, w) -> dict:
+    from databricks.sdk.service.billing import BudgetPolicy
+    from databricks.sdk.service.compute import CustomPolicyTag
+    out = {}
     try:
-        listing = a.api_client.do("GET", base) or {}
+        by_name = {p.policy_name: p for p in a.budget_policy.list()}
     except Exception as e:
-        print(f"(b) serverless usage policies SKIPPED (Preview off / no permission on account): {repr(e)[:140]}")
-        return
-    by_name = {p.get("policy_name"): p for p in (listing.get("policies") or listing.get("budget_policies") or [])}
-    for legacy in C.LEGACY_SERVERLESS_USAGE_NAMES:
-        if legacy in by_name:
-            try:
-                a.api_client.do("DELETE", f"{base}/{by_name[legacy].get('policy_id')}")
-                print(f"(b) removed legacy serverless usage policy: {legacy}")
-            except Exception as e:
-                print(f"(b) legacy serverless policy delete WARN: {repr(e)[:100]}")
+        print(f"(b) serverless usage policies SKIPPED (Preview off / no permission): {repr(e)[:140]}")
+        return out
+    ws_id = w.get_workspace_id()
     for role in C.ROLE_GROUPS:
         name = C.serverless_usage_policy_name(role)
-        if name in by_name:
-            print(f"(b) serverless usage policy exists: {name} ({by_name[name].get('policy_id','')})")
-            continue
-        tags = [{"key": k, "value": v} for k, v in C.compute_tags_for_role(role).items()]
-        body = {"policy": {"policy_name": name, "custom_tags": tags,
-                           "binding_workspace_ids": [w.get_workspace_id()]},
-                "request_id": str(uuid.uuid4())}
+        tags = [CustomPolicyTag(key=k, value=v) for k, v in C.compute_tags_for_role(role).items()]
         try:
-            r = a.api_client.do("POST", base, body=body) or {}
-            print(f"(b) serverless usage policy created: {name} ({r.get('policy_id','')})")
-            print(f"    -> grant this policy's CAN_USE to {role} (UI: Account > Usage > Budget policies) "
-                  "so that role's serverless usage is attributed to it.")
+            if name in by_name:
+                pid = by_name[name].policy_id
+                print(f"(b) serverless usage policy exists: {name} ({pid})")
+            else:
+                pid = a.budget_policy.create(policy=BudgetPolicy(policy_name=name, custom_tags=tags,
+                                             binding_workspace_ids=[ws_id]), request_id=str(uuid.uuid4())).policy_id
+                print(f"(b) serverless usage policy created: {name} ({pid})")
         except Exception as e:
-            print(f"(b) serverless usage policy '{name}' SKIPPED: {repr(e)[:140]}")
+            print(f"(b) serverless usage policy '{name}' SKIPPED: {repr(e)[:140]}"); continue
+        out[role] = pid
+        # assign: the role group is a policy USER (manager stays the creator)
+        rs_name = f"accounts/{a.config.account_id}/budgetPolicies/{pid}/ruleSets/default"
+        try:
+            rs = a.access_control.get_rule_set(name=rs_name, etag="")
+            rules = [r for r in (rs.grant_rules or []) if r.role != "roles/budgetPolicy.user"]
+            rules.append(iam.GrantRule(role="roles/budgetPolicy.user", principals=[f"groups/{role}"]))
+            a.access_control.update_rule_set(name=rs_name, rule_set=iam.RuleSetUpdateRequest(
+                name=rs_name, etag=rs.etag, grant_rules=rules))
+            print(f"    assigned (User) -> {role}  (tags {C.COMPUTE_ROLE_TAG_KEY}={C.COMPUTE_ROLE_TAG_VALUES[role]})")
+        except Exception as e:
+            print(f"    assign WARN: {repr(e)[:120]}")
+    return out
 
 
-# (c) Serverless compute access control --------------------------------------
-def ensure_serverless_access(w) -> None:
-    svc = getattr(w, "serverless_compute_service", None)
-    if svc is None:
-        print("(c) serverless access control: SDK service unavailable — grant CAN_USE on "
-              "'Default Interactive/Automated Compute' in the UI (see examples/compute-policies/).")
-        return
-    restrict = os.environ.get("DEMO_RESTRICT_SERVERLESS") == "1"
-    try:
-        computes = list(svc.list())
-    except Exception as e:
-        print(f"(c) serverless access control: list failed ({repr(e)[:90]}) — set it in the UI.")
-        return
-    me = w.current_user.me().user_name
-    for c_ in computes:
-        cid = getattr(c_, "serverless_compute_id", None) or getattr(c_, "id", None)
-        cname = getattr(c_, "name", None) or cid
-        if not cid:
+# (c) Serverless compute LIMITS per role: rate-limited objects + gated defaults ----
+def _set_acl(w, cid, groups, label):
+    acl = [iam.AccessControlRequest(group_name=g, permission_level=iam.PermissionLevel.CAN_USE) for g in groups]
+    w.permissions.set(request_object_type="serverless-compute", request_object_id=cid, access_control_list=acl)
+    print(f"(c) {label}: CAN_USE -> {groups or 'admins only'}")
+
+
+def ensure_serverless_limits(w) -> dict:
+    """Per-role rate-limited automated compute (Beta) + restrict the uncapped defaults.
+    Set DEMO_SERVERLESS_OPEN=1 to leave the defaults open to All Users (additive mode)."""
+    svc = w.serverless_compute_service
+    automated = {p.display_name: p for p in svc.list_compute_policies()}
+    interactive = {s.name: s for s in svc.list()}
+    capped = {}
+    for role, (name, size) in C.SERVERLESS_RATE_LIMITED.items():
+        obj = automated.get(name)
+        if not obj:
+            print(f"(c) MISSING rate-limited compute '{name}' — create it in the UI: Compute > Serverless > "
+                  f"Create serverless compute > Name='{name}', Size={size.split('_')[-1].title()} "
+                  "(needs Previews > 'Serverless Compute Rate Limit'), then re-run.")
             continue
-        if restrict:
-            # replace ACL: role groups + current user (so the presenter keeps access); drops All Users
-            acl = [iam.AccessControlRequest(group_name=r, permission_level=iam.PermissionLevel.CAN_USE)
-                   for r in C.ROLE_GROUPS]
-            acl.append(iam.AccessControlRequest(user_name=me, permission_level=iam.PermissionLevel.CAN_MANAGE))
-            try:
-                w.permissions.set(request_object_type="serverless-compute",
-                                  request_object_id=cid, access_control_list=acl)
-                print(f"(c) serverless RESTRICTED to role groups + {me} on '{cname}' (All Users removed)")
-            except Exception as e:
-                print(f"(c) serverless restrict WARN on '{cname}': {repr(e)[:110]}")
-        else:
-            acl = [iam.AccessControlRequest(group_name=r, permission_level=iam.PermissionLevel.CAN_USE)
-                   for r in C.ROLE_GROUPS]
-            try:
-                w.permissions.update(request_object_type="serverless-compute",
-                                     request_object_id=cid, access_control_list=acl)
-                print(f"(c) serverless CAN_USE -> role groups on '{cname}' (additive; All Users intact)")
-            except Exception as e:
-                print(f"(c) serverless grant WARN on '{cname}': {repr(e)[:110]}")
-    if not restrict:
-        print("    Set DEMO_RESTRICT_SERVERLESS=1 to gate serverless to the role groups only.")
+        capped[role] = obj.compute_policy_id
+        _set_acl(w, obj.compute_policy_id, [role], f"'{name}' (per-workload cap)")
+    if os.environ.get("DEMO_SERVERLESS_OPEN") == "1":
+        print("(c) DEMO_SERVERLESS_OPEN=1 -> default serverless objects left open to All Users.")
+        return capped
+    if "Default Automated Compute" in automated:
+        _set_acl(w, automated["Default Automated Compute"].compute_policy_id,
+                 C.SERVERLESS_DEFAULT_AUTOMATED_USERS, "'Default Automated Compute' (uncapped; All Users removed)")
+    if "Default Interactive Compute" in interactive:
+        _set_acl(w, interactive["Default Interactive Compute"].serverless_compute_id,
+                 C.SERVERLESS_DEFAULT_INTERACTIVE_USERS, "'Default Interactive Compute' (notebooks; All Users removed)")
+    return capped
+
+
+# (d) Put the generation-owned pipeline + job on that role's cap + usage policy --
+def attach_dataeng_to_generation(w, capped: dict, usage: dict) -> None:
+    from databricks.sdk.service import jobs
+    role = "alp_role_generation"
+    obj, pol = capped.get(role), usage.get(role)
+    if not (obj and pol):
+        print("(d) skip: generation cap or usage policy missing"); return
+    p = next((x for x in w.pipelines.list_pipelines() if x.name == C.DATAENG_PIPELINE_NAME), None)
+    if p:
+        spec = w.pipelines.get(p.pipeline_id).spec
+        d = {k: getattr(spec, k) for k in spec.__dataclass_fields__
+             if getattr(spec, k) is not None and k not in ("id", "budget_policy_id")}
+        d.update(serverless_compute_id=obj, usage_policy_id=pol)
+        w.pipelines.update(pipeline_id=p.pipeline_id, **d)
+        print(f"(d) pipeline '{C.DATAENG_PIPELINE_NAME}' -> capped compute + usage policy ({role})")
+    j = next(iter(w.jobs.list(name=C.DATAENG_JOB_NAME)), None)
+    if j:
+        w.jobs.update(job_id=j.job_id, new_settings=jobs.JobSettings(usage_policy_id=pol))
+        print(f"(d) job '{C.DATAENG_JOB_NAME}' -> usage policy ({role})")
+
+
+# (e) Per-role budgets with e-mail alert (account-level; alerting, not blocking) ----
+def ensure_role_budgets(a, w) -> None:
+    from databricks.sdk.service import billing as b
+    me = w.current_user.me().user_name
+    try:
+        existing = {x.display_name: x for x in a.budgets.list()}
+    except Exception as e:
+        print(f"(e) budgets SKIPPED (no permission?): {repr(e)[:140]}"); return
+    ws_id = w.get_workspace_id()
+    for role in C.ROLE_GROUPS:
+        name, usd = C.budget_name(role), C.BUDGET_MONTHLY_USD[role]
+        if name in existing:
+            print(f"(e) budget exists: {name} ({existing[name].budget_configuration_id})"); continue
+        budget = b.CreateBudgetConfigurationBudget(
+            display_name=name,
+            filter=b.BudgetConfigurationFilter(
+                workspace_id=b.BudgetConfigurationFilterWorkspaceIdClause(
+                    operator=b.BudgetConfigurationFilterOperator.IN, values=[ws_id]),
+                tags=[b.BudgetConfigurationFilterTagClause(key=C.COMPUTE_ROLE_TAG_KEY,
+                      value=b.BudgetConfigurationFilterClause(operator=b.BudgetConfigurationFilterOperator.IN,
+                                                              values=[C.COMPUTE_ROLE_TAG_VALUES[role]]))]),
+            alert_configurations=[b.CreateBudgetConfigurationBudgetAlertConfigurations(
+                time_period=b.AlertConfigurationTimePeriod.MONTH,
+                trigger_type=b.AlertConfigurationTriggerType.CUMULATIVE_SPENDING_EXCEEDED,
+                quantity_type=b.AlertConfigurationQuantityType.LIST_PRICE_DOLLARS_USD,
+                quantity_threshold=str(usd),
+                action_configurations=[b.CreateBudgetConfigurationBudgetActionConfigurations(
+                    action_type=b.ActionConfigurationType.EMAIL_NOTIFICATION, target=me)])])
+        try:
+            r = a.budgets.create(budget=budget)
+            print(f"(e) budget created: {name} — ${usd}/month on {C.COMPUTE_ROLE_TAG_KEY}="
+                  f"{C.COMPUTE_ROLE_TAG_VALUES[role]} -> e-mail {me} ({r.budget.budget_configuration_id})")
+        except Exception as e:
+            print(f"(e) budget '{name}' SKIPPED: {repr(e)[:160]}")
 
 
 def main() -> int:
     w = C.ws(); a = C.acct()
     print("== (a) Compute (cluster) policies, one per role [GA] ==");    ensure_cluster_policies(w)
-    print("== (b) Serverless usage/budget policies, one per role [Preview] =="); ensure_serverless_usage_policies(a, w)
-    print("== (c) Serverless compute access control [GA] ==");          ensure_serverless_access(w)
+    print("== (b) Serverless usage policies, one per role [Preview] ==");  usage = ensure_serverless_usage_policies(a, w)
+    print("== (c) Serverless limits: per-role rate-limited compute [Beta] + gated defaults [GA] ==")
+    capped = ensure_serverless_limits(w)
+    print("== (d) DataEng pipeline/job on the generation cap + usage policy ==")
+    attach_dataeng_to_generation(w, capped, usage)
+    print("== (e) Per-role budgets with e-mail alert (alerting, not blocking) ==")
+    ensure_role_budgets(a, w)
     print("\nCOMPUTE GOVERNANCE: done. Each role has its own compute policy stamping "
           f"{C.COMPUTE_ROLE_TAG_KEY}=<role> (+ {', '.join(C.COMPUTE_TAGS)}), so spend splits per role in "
           "system.billing.usage.custom_tags. Attribution query:\n"

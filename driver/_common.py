@@ -147,6 +147,33 @@ def serverless_usage_policy_name(role: str) -> str:
     return f"{SERVERLESS_USAGE_PREFIX} - {COMPUTE_ROLE_TAG_VALUES[role]}"
 
 
+# Serverless RATE-LIMITED compute (Beta "Serverless Compute Rate Limit"): one admin-sized
+# automated serverless compute object per role that runs jobs/pipelines. It caps each
+# workload's executor autoscaling (Small ~60 / Medium ~120 DBU/h). Created in the UI
+# (Compute > Serverless > Create serverless compute — no SDK create); driver/60 finds them
+# by name and scopes CAN_USE. cross_domain is a Consumer (no jobs) -> no object.
+SERVERLESS_RATE_LIMITED = {
+    "alp_role_generation": ("ALP Serverless - generation (Medium)", "T_SHIRT_SIZE_MEDIUM"),
+    "alp_role_heating":    ("ALP Serverless - heating (Small)",     "T_SHIRT_SIZE_SMALL"),
+}
+# Who may use the UNCAPPED built-in serverless objects (admins keep implicit CAN_MANAGE):
+#   Default Automated  -> nobody but admins (roles must go through their capped object)
+#   Default Interactive -> only the role that has notebooks (workspace-access persona)
+# Per-role BUDGETS (account console > Usage > Budgets): monthly list-price USD threshold on
+# usage tagged alp_role=<role> in this workspace -> e-mail alert to the deployer. Budgets
+# ALERT, they do not block compute (block exists only for Unity Gateway budgets).
+BUDGET_PREFIX = "ALP Governance Demo Budget"
+BUDGET_MONTHLY_USD = {"alp_role_generation": 100, "alp_role_heating": 50, "alp_role_cross_domain": 25}
+
+
+def budget_name(role: str) -> str:
+    return f"{BUDGET_PREFIX} - {COMPUTE_ROLE_TAG_VALUES[role]}"
+
+
+SERVERLESS_DEFAULT_AUTOMATED_USERS = []
+SERVERLESS_DEFAULT_INTERACTIVE_USERS = ["alp_role_generation"]
+
+
 def compute_tags_for_role(role: str) -> dict:
     """Common tags + the per-role alp_role tag (dict key->value)."""
     return {**COMPUTE_TAGS, COMPUTE_ROLE_TAG_KEY: COMPUTE_ROLE_TAG_VALUES[role]}

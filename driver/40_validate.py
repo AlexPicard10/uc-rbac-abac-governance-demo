@@ -201,34 +201,62 @@ def main() -> int:
             want_tag = C.COMPUTE_ROLE_TAG_VALUES[role]
             check(f"compute policy stamps {C.COMPUTE_ROLE_TAG_KEY}={want_tag}",
                   defn.get(f"custom_tags.{C.COMPUTE_ROLE_TAG_KEY}", {}).get("value") == want_tag)
-        # serverless usage/budget policies — Preview; informational (don't fail the suite)
+        # serverless usage policies (Preview) — exist, carry alp_role, assigned to THAT role
         try:
-            lst = a.api_client.do("GET", f"/api/2.1/accounts/{acc}/budget-policies") or {}
-            names = {p.get("policy_name") for p in (lst.get("policies") or [])}
+            by_name = {p.policy_name: p for p in a.budget_policy.list()}
             for role in C.ROLE_GROUPS:
-                nm = C.serverless_usage_policy_name(role); present = nm in names
-                print(f"  [{'PASS' if present else 'INFO'}] serverless usage policy present: {nm}"
-                      + ("" if present else "  (Preview — may be off; not counted)"))
+                nm = C.serverless_usage_policy_name(role); p = by_name.get(nm)
+                check(f"serverless usage policy exists: {nm}", p is not None, p.policy_id if p else "")
+                if not p:
+                    continue
+                tags = {t.key: t.value for t in (p.custom_tags or [])}
+                check(f"usage policy tags {C.COMPUTE_ROLE_TAG_KEY}={C.COMPUTE_ROLE_TAG_VALUES[role]}",
+                      tags.get(C.COMPUTE_ROLE_TAG_KEY) == C.COMPUTE_ROLE_TAG_VALUES[role], str(tags))
+                rs = a.access_control.get_rule_set(
+                    name=f"accounts/{acc}/budgetPolicies/{p.policy_id}/ruleSets/default", etag="")
+                users = {pr for r in (rs.grant_rules or []) if r.role == "roles/budgetPolicy.user" for pr in r.principals}
+                check(f"usage policy assigned to {role} only", users == {f"groups/{role}"}, str(sorted(users)))
         except Exception as e:
             print(f"  [INFO] serverless usage policy check skipped: {repr(e)[:80]}")
-        # serverless access control — GA
+        # per-role budgets (account; alerting) — informational: a shared account can hit the
+        # 1,000-active-budgets ceiling, so a missing budget is reported, not failed
         try:
-            svc = getattr(w, "serverless_compute_service", None)
-            if svc is None:
-                print("  [INFO] serverless access control: SDK service unavailable; verify CAN_USE in UI.")
-            else:
-                any_ok = False
-                for c_ in svc.list():
-                    cid = getattr(c_, "serverless_compute_id", None) or getattr(c_, "id", None)
-                    if not cid:
-                        continue
-                    sacl = w.api_client.do("GET", f"/api/2.0/permissions/serverless-compute/{cid}")
-                    runners = {x.get("group_name") for x in sacl.get("access_control_list", [])
-                               if any(p.get("permission_level") == "CAN_USE" for p in x.get("all_permissions", []))}
-                    any_ok = any_ok or set(C.ROLE_GROUPS) <= runners
-                check("serverless compute CAN_USE for role groups", any_ok)
+            names = {x.display_name for x in a.budgets.list()}
+            for role in C.ROLE_GROUPS:
+                nm = C.budget_name(role); ok_b = nm in names
+                print(f"  [{'PASS' if ok_b else 'INFO'}] budget alert present: {nm}"
+                      + ("" if ok_b else "  (not counted — e.g. account budget limit reached)"))
         except Exception as e:
-            print(f"  [INFO] serverless access control check skipped: {repr(e)[:80]}")
+            print(f"  [INFO] budget check skipped: {repr(e)[:80]}")
+        # serverless limits — per-role rate-limited objects (Beta) + gated defaults (GA)
+        def _runners(cid):
+            sacl = w.api_client.do("GET", f"/api/2.0/permissions/serverless-compute/{cid}")
+            return {x.get("group_name") for x in sacl.get("access_control_list", [])
+                    if x.get("group_name") != "admins"
+                    and any(p.get("permission_level") in ("CAN_USE", "CAN_MANAGE") for p in x.get("all_permissions", []))}
+        try:
+            svc = w.serverless_compute_service
+            automated = {p.display_name: p for p in svc.list_compute_policies()}
+            for role, (name, size) in C.SERVERLESS_RATE_LIMITED.items():
+                obj = automated.get(name)
+                got = (obj.as_dict().get("allowed_compute_products", {}).get("automated", {})
+                       .get("per_workload_max", {}).get("t_shirt_size")) if obj else None
+                check(f"rate-limited serverless '{name}' sized {size.split('_')[-1]}", got == size, str(got))
+                if obj:
+                    r = _runners(obj.compute_policy_id)
+                    check(f"'{name}' usable by {role} only", r == {role}, str(sorted(r)))
+            dflt = automated.get("Default Automated Compute")
+            if dflt:
+                r = _runners(dflt.compute_policy_id)
+                check("Default Automated Compute (uncapped) not open to All Users / roles",
+                      r == set(C.SERVERLESS_DEFAULT_AUTOMATED_USERS), str(sorted(r)))
+            inter = next((s for s in svc.list() if s.name == "Default Interactive Compute"), None)
+            if inter:
+                r = _runners(inter.serverless_compute_id)
+                check("Default Interactive Compute limited to notebook persona(s)",
+                      r == set(C.SERVERLESS_DEFAULT_INTERACTIVE_USERS), str(sorted(r)))
+        except Exception as e:
+            print(f"  [INFO] serverless limits check skipped: {repr(e)[:80]}")
 
     print("== Data engineering assets (optional; run driver/70_dataeng_assets.py) ==")
     try:

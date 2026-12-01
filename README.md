@@ -112,12 +112,29 @@ Beyond *data* governance, the same role groups can drive **compute & cost govern
 - **Compute (cluster) policy** *(GA)* — enforces fixed `custom_tags`, so every classic cluster is
   **auto-tagged** for cost attribution, plus guardrails (auto-termination, UC-compliant access
   modes); `CAN_USE` granted to the role groups.
-- **Serverless usage / budget policy** *(Public Preview)* — auto-stamps the same tags onto
-  **serverless** usage, surfacing spend in `system.billing.usage.custom_tags`. Skips cleanly if
-  the preview isn't enabled on your account.
-- **Serverless compute access control** *(GA)* — grants the role groups `CAN_USE` on the Default
-  Interactive/Automated Compute. Additive by default (All Users left intact); set
-  `DEMO_RESTRICT_SERVERLESS=1` to gate serverless to the role groups + you only.
+- **Serverless usage policies, one per role** *(Public Preview)* — `ALP Governance Demo Serverless -
+  <role>`, each **assigned to its role group only** and stamping `alp_role=<role>` (+ cost-center
+  tags) on that role's serverless notebooks / jobs / pipelines / apps → per-role spend in
+  `system.billing.usage.custom_tags`. **Tagging = attribution, not a cap.**
+- **Serverless limits per role** — two native levers, both granted per role group:
+  - **Rate-limited serverless compute** *(Beta — Previews → "Serverless Compute Rate Limit")*:
+    `ALP Serverless - generation (Medium)` (~120 DBU/h per workload) and `ALP Serverless - heating
+    (Small)` (~60 DBU/h), `CAN_USE` to that role only. Created in the UI (Compute → Serverless →
+    Create serverless compute — no SDK create); `driver/60` finds them by name and scopes access.
+  - **Serverless compute access control** *(GA)*: the **uncapped** built-ins are gated — *Default
+    Automated Compute* = admins only (roles must use their capped object), *Default Interactive
+    Compute* = `alp_role_generation` only (the notebook persona). All Users removed;
+    `DEMO_SERVERLESS_OPEN=1` keeps them open.
+  - The generation-owned **DataEng pipeline/job** run on generation's cap + usage policy.
+- **Budgets with e-mail alert, one per role** — `ALP Governance Demo Budget - <role>` (account console →
+  Usage → Budgets): monthly list-price threshold on usage tagged `alp_role=<role>` in this workspace
+  (generation $100, heating $50, cross_domain $25). *Note:* an account holds at most **1,000 active
+  budgets** — on a shared account `driver/60` reports any budget it couldn't create as SKIPPED.
+- **What is *not* possible natively:** a hard **$ cap per group** on compute. Budgets (account
+  console) **alert** but don't block (blocking exists only for Unity Gateway/AI budgets); rate limits
+  apply **per workload**, not as an aggregate; interactive notebooks can't be size-capped (only
+  gated + `spark.databricks.execution.timeout`); SQL is capped by giving each population its own
+  sized warehouse (`CAN_USE`) + `STATEMENT_TIMEOUT`.
 
 Readable definitions to apply by hand are in [examples/compute-policies/](examples/compute-policies/).
 This module is independent of the UC data governance above and can be skipped.

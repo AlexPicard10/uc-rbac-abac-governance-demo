@@ -70,6 +70,9 @@ persona tests must always be run under an assumed role.
 ## F. Compute & cost governance (optional) — `python driver/60_compute_governance.py`
 - [ ] Compute (cluster) policy exists and grants **CAN_USE** to the three role groups *(GA)*.
 - [ ] Clusters created under the policy are auto-tagged per role (`alp_role` + `alp_cost_center`/`alp_managed_by`) and auto-terminate.
-- [ ] Serverless usage/budget policy present — serverless usage carries the same tags in `system.billing.usage.custom_tags` *(Public Preview; informational if the preview is off)*.
-- [ ] Serverless compute access control: role groups hold **CAN_USE** on Default Interactive/Automated Compute (All Users intact unless `DEMO_RESTRICT_SERVERLESS=1`) *(GA)*.
+- [ ] Serverless usage policies: one per role (`ALP Governance Demo Serverless - <role>`), tagged `alp_role=<role>`, **assigned to that role only** *(Public Preview)*.
+- [ ] Rate-limited serverless compute: `ALP Serverless - generation (Medium)` / `- heating (Small)`, CAN_USE to that role only *(Beta)*.
+- [ ] Uncapped defaults gated: Default Automated = admins only; Default Interactive = `alp_role_generation` only; All Users removed *(GA)*.
+- [ ] Budgets `ALP Governance Demo Budget - <role>` (monthly, tag `alp_role`, e-mail alert) *(informational — shared accounts cap at 1,000 budgets)*.
+- [ ] DataEng pipeline runs on the generation cap + usage policy; after a run, `system.billing.usage` shows `custom_tags.alp_role = 'generation'` (billing lag: hours).
 - [ ] `driver/40_validate.py` shows the `== Compute governance ==` checks PASS (preview items print as informational).

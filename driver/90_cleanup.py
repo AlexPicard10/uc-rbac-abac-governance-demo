@@ -44,14 +44,29 @@ def main() -> int:
     except Exception as e:
         print("compute policy cleanup:", repr(e)[:120])
     bp_names = {C.serverless_usage_policy_name(r) for r in C.ROLE_GROUPS} | set(C.LEGACY_SERVERLESS_USAGE_NAMES)
-    try:
-        base = f"/api/2.1/accounts/{a.config.account_id}/budget-policies"
-        for p in ((a.api_client.do("GET", base) or {}).get("policies") or []):
-            if p.get("policy_name") in bp_names:
-                a.api_client.do("DELETE", f"{base}/{p.get('policy_id')}")
-                print(f"deleted serverless usage policy: {p.get('policy_name')}")
+    try:  # SDK list is paginated (shared accounts hold many policies)
+        for p in a.budget_policy.list():
+            if p.policy_name in bp_names:
+                a.budget_policy.delete(policy_id=p.policy_id)
+                print(f"deleted serverless usage policy: {p.policy_name}")
     except Exception as e:
         print("serverless usage policy cleanup:", repr(e)[:120])
+    # Re-open the built-in serverless objects to All Users (driver/60 gated them). The
+    # per-role rate-limited objects have no SDK delete: remove them in the UI
+    # (Compute > Serverless) — their grants fall away with the role groups below.
+    from databricks.sdk.service import iam
+    open_acl = [iam.AccessControlRequest(group_name="users", permission_level=iam.PermissionLevel.CAN_USE)]
+    try:
+        svc = w.serverless_compute_service
+        ids = [p.compute_policy_id for p in svc.list_compute_policies() if p.display_name == "Default Automated Compute"]
+        ids += [s.serverless_compute_id for s in svc.list() if s.name == "Default Interactive Compute"]
+        for cid in ids:
+            w.permissions.set(request_object_type="serverless-compute", request_object_id=cid, access_control_list=open_acl)
+        print("default serverless compute re-opened to All Users")
+        for name, _ in C.SERVERLESS_RATE_LIMITED.values():
+            print(f"  (manual) delete rate-limited serverless compute in the UI: {name}")
+    except Exception as e:
+        print("serverless access cleanup:", repr(e)[:120])
 
     # 1c) Data-eng assets (optional module): delete the Job + pipeline by name. The
     #     dataeng schema (holding the pipeline's materialized view) is dropped with the
