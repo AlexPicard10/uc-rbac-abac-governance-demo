@@ -84,8 +84,8 @@ def main() -> int:
     # workspace_assignment grants workspace membership but NOT the fine-grained
     # entitlement; set least-privilege entitlements per role via workspace SCIM
     # (federated group id == account group id). THREE distinct personas (see
-    # C.ROLE_ENTITLEMENTS): generation = DS&E + SQL (sees Compute > Policies, can
-    # create a cluster only via its own policy); heating = SQL only; cross-domain =
+    # C.ROLE_ENTITLEMENTS): generation = DS&E + SQL (Compute + Jobs & Pipelines
+    # enabled; serverless capped per role by driver/60); heating = SQL only; cross-domain =
     # Consumer access (workspace-consume) -> Genie/dashboards only.
     for role in C.ROLE_GROUPS:
         ents = C.ROLE_ENTITLEMENTS[role]

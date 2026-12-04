@@ -245,6 +245,20 @@ def main() -> int:
                 if obj:
                     r = _runners(obj.compute_policy_id)
                     check(f"'{name}' usable by {role} only", r == {role}, str(sorted(r)))
+            # the generation-owned DataEng pipeline/job really run on that role's cap + usage policy
+            gen_obj = automated.get(C.SERVERLESS_RATE_LIMITED["alp_role_generation"][0])
+            gen_pol = next((p for p in a.budget_policy.list()
+                            if p.policy_name == C.serverless_usage_policy_name("alp_role_generation")), None)
+            pl = next((x for x in w.pipelines.list_pipelines() if x.name == C.DATAENG_PIPELINE_NAME), None)
+            if pl and gen_obj and gen_pol:
+                sp = w.pipelines.get(pl.pipeline_id).spec
+                check("DataEng pipeline on generation cap + usage policy",
+                      sp.serverless_compute_id == gen_obj.compute_policy_id and sp.usage_policy_id == gen_pol.policy_id,
+                      f"compute={sp.serverless_compute_id} policy={sp.usage_policy_id}")
+                jb = next(iter(w.jobs.list(name=C.DATAENG_JOB_NAME)), None)
+                if jb:
+                    eff = w.jobs.get(jb.job_id).effective_usage_policy_id   # the policy actually applied
+                    check("DataEng job on generation usage policy", eff == gen_pol.policy_id, str(eff))
             dflt = automated.get("Default Automated Compute")
             if dflt:
                 r = _runners(dflt.compute_policy_id)

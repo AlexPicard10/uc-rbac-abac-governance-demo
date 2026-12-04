@@ -93,8 +93,15 @@ def ensure_serverless_usage_policies(a, w) -> dict:
         tags = [CustomPolicyTag(key=k, value=v) for k, v in C.compute_tags_for_role(role).items()]
         try:
             if name in by_name:
-                pid = by_name[name].policy_id
-                print(f"(b) serverless usage policy exists: {name} ({pid})")
+                pol = by_name[name]; pid = pol.policy_id
+                bound = [int(x) for x in (pol.binding_workspace_ids or [])]
+                if bound and ws_id not in bound:
+                    # e.g. the workspace was recreated: rebind to THIS workspace (drop stale ids)
+                    pol.binding_workspace_ids = [ws_id]
+                    a.budget_policy.update(policy_id=pid, policy=pol)
+                    print(f"(b) serverless usage policy REBOUND to workspace {ws_id}: {name} (was {bound})")
+                else:
+                    print(f"(b) serverless usage policy exists: {name} ({pid})")
             else:
                 pid = a.budget_policy.create(policy=BudgetPolicy(policy_name=name, custom_tags=tags,
                                              binding_workspace_ids=[ws_id]), request_id=str(uuid.uuid4())).policy_id
@@ -184,7 +191,16 @@ def ensure_role_budgets(a, w) -> None:
     for role in C.ROLE_GROUPS:
         name, usd = C.budget_name(role), C.BUDGET_MONTHLY_USD[role]
         if name in existing:
-            print(f"(e) budget exists: {name} ({existing[name].budget_configuration_id})"); continue
+            bud = existing[name]; bid = bud.budget_configuration_id
+            wsc = bud.filter.workspace_id if bud.filter else None
+            if wsc and ws_id not in [int(x) for x in (wsc.values or [])]:
+                # workspace recreated: a budget's filter is immutable ("Delete and recreate the
+                # budget instead") -> delete it here and fall through to the create below
+                a.budgets.delete(budget_id=bid)
+                print(f"(e) budget bound to old workspace {wsc.values} -> deleted, recreating: {name}")
+            else:
+                print(f"(e) budget exists: {name} ({bid})")
+                continue
         budget = b.CreateBudgetConfigurationBudget(
             display_name=name,
             filter=b.BudgetConfigurationFilter(

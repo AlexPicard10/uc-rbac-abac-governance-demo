@@ -253,6 +253,7 @@ driver/50_dashboard.py         AI/BI dashboard on the certified metric views (cr
 driver/60_compute_governance.py (optional) cluster policy + serverless usage policy + serverless access control
 driver/90_cleanup.py           remove only demo objects
 examples/compute-policies/     readable cluster-policy.json, serverless-usage-policy.json, access-control note
+examples/builder-group/        non-admin "builder" group: account group + entitlements (CLI) + UC CREATE privileges (SQL)
 scripts/setup_profiles.sh      one-time OAuth profile setup
 docs/                          presenter script, validation checklist, architecture
 web-app/                       self-contained static explainer slide deck (open web-app/index.html)

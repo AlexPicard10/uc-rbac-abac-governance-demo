@@ -16,9 +16,34 @@ FILES = ["00_generate_data.sql", "01_governed_tag_abac.sql", "02_ontology_metric
 BENIGN = ("already exists", "already been assigned", "TAG_ALREADY_EXISTS")
 
 
+def ensure_catalog_bound_here(w) -> None:
+    """If the catalog already exists in the metastore but is ISOLATED to other workspaces
+    (e.g. the demo workspace was deleted and recreated), bind it to THIS workspace and drop
+    bindings to workspaces that no longer exist in the account."""
+    from databricks.sdk.service.catalog import WorkspaceBinding, WorkspaceBindingBindingType as BT
+    try:
+        bindings = list(w.workspace_bindings.get_bindings(securable_type="catalog", securable_name=C.CATALOG))
+    except Exception:
+        return  # catalog absent (00_generate_data.sql creates it) or OPEN to all workspaces
+    me_ws = w.get_workspace_id()
+    bound = {b.workspace_id for b in bindings}
+    if not bound or me_ws in bound:
+        return
+    try:
+        live = {x.workspace_id for x in C.acct().workspaces.list()}
+    except Exception:
+        live = bound  # can't tell -> keep existing bindings, only add ours
+    stale = [WorkspaceBinding(workspace_id=x, binding_type=BT.BINDING_TYPE_READ_WRITE) for x in bound - live]
+    w.workspace_bindings.update_bindings(securable_type="catalog", securable_name=C.CATALOG,
+        add=[WorkspaceBinding(workspace_id=me_ws, binding_type=BT.BINDING_TYPE_READ_WRITE)], remove=stale or None)
+    print(f"catalog {C.CATALOG} was bound to {sorted(bound)} -> bound to this workspace {me_ws}"
+          + (f" (removed stale {[s.workspace_id for s in stale]})" if stale else ""))
+
+
 def main() -> int:
     w = C.ws()
     wid = C.warehouse_id(w)
+    ensure_catalog_bound_here(w)
     print(f"running governance SQL on warehouse {wid}, catalog {C.CATALOG}\n")
     for fname in FILES:
         path = os.path.join(SQL_DIR, fname)
